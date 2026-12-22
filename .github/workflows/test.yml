@@ -43,6 +43,8 @@ jobs:
 
       - name: Run tests
         run: |
+          # Without it, the step passes when the tests fail, because tee does.
+          set -o pipefail
           xcodebuild test \
             -project LocalMusic.xcodeproj \
             -scheme LocalMusic \
