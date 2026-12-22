@@ -1,13 +1,18 @@
 # LocalMusic
 
-A music player for locally stored audio files on iOS. Point it at a folder on your device or cloud storage and it becomes your library — no streaming service required.
+A music player for your own audio files on iOS. Import a folder, and your songs and playlists stay in step on all your devices, end-to-end encrypted, with no streaming service and no account.
+
+> **Unfinished.** The library is kept with [SyncKit](https://github.com/j23n/synckit), whose format can still change and hasn't had an outside review. Keep the files you import.
 
 ## Features
 
-- **Folder-based library** — pick any folder via the system document picker; tracks are scanned recursively
+- **Your files** — import a folder from the Files app; its subfolders come along, and importing it again adds only what's new
+- **Sync** — songs, playlists and artwork on all your devices, through a folder you choose, such as one in iCloud Drive or one that [Syncthing](https://syncthing.net/) keeps in step
+- **Private** — everything is encrypted on the device and in the sync folder; only your devices can read it
+- **Space** — keep every song on the device, or download songs when you play them
 - **Rich metadata** — reads title, artist, album, artwork, and duration from file tags
 - **Lyrics** — displays embedded unsynced and synced (SYLT) lyrics with auto-scrolling
-- **Playlists** — discovers `.m3u` / `.m3u8` / `.pls` files and lets you create and edit your own
+- **Playlists** — imports `.m3u` / `.m3u8` / `.pls` files; edits made on two devices at once merge
 - **Now Playing** — full-screen artwork with ambient background color, seek bar, shuffle, and repeat modes
 - **Lock screen & Control Center** — playback controls and now-playing info via `MPNowPlayingInfoCenter`
 - **Search** — filter your library by title, artist, or album
@@ -15,8 +20,8 @@ A music player for locally stored audio files on iOS. Point it at a folder on yo
 
 ## Requirements
 
-- Xcode 15+
-- iOS 17.0+
+- Xcode 26+
+- iOS 26.0+, which SyncKit's cryptography needs
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 
 ## Build
@@ -32,28 +37,43 @@ xcodegen
 open LocalMusic.xcodeproj
 ```
 
-Then build and run on a simulator or device (iOS 17+).
+Then build and run on a simulator or device.
+
+## Setup
+
+1. Tap **Choose Folder** and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. Its library isn't part of the device's backups, so keep the originals until sync is on.
+2. In **Settings › Sync**, choose a sync folder, tap **Turn On Sync** and save the recovery code.
+3. On each other device, choose the same sync folder, tap **Add This Device to a Synced Library**, and enter the code that **Add a Device** shows on the first one. Both then show a number to compare.
+
+After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.
 
 ## Architecture
 
-The app is a single-target SwiftUI project with a tab-based layout (Library, Now Playing, Playlists). Key components:
+The app is a single-target SwiftUI project with a tab-based layout (Library, Now Playing, Playlists). SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
+
+```mermaid
+flowchart LR
+  Folder[Picked folder] -->|FolderImporter| Vault[MusicVault]
+  Vault --- Engine[(SyncEngine, encrypted)]
+  Engine <-->|SyncStore| Shared[Sync folder]
+  Vault --> Library[LibraryStore] --> Views
+  Engine -->|SongAssetLoader| Player[AudioPlayerManager]
+```
 
 | File | Role |
 |---|---|
-| `LocalMusicApp` | App entry point; sets up the tab view and injects the shared player |
-| `AudioPlayerManager` | `ObservableObject` wrapping `AVPlayer`; owns playback state, queue, shuffle/repeat logic, and lock-screen integration |
-| `MetadataLoader` | Scans folders for audio files, extracts ID3/iTunes metadata and lyrics, parses and writes playlist files |
-| `PersistenceManager` | Persists the selected folder (via security-scoped bookmarks) and caches the library as JSON |
-| `LibraryView` | Displays all tracks with search, pull-to-refresh, and context menu for adding to playlists |
-| `NowPlayingView` | Full-screen player with artwork, synced lyrics overlay, seek bar, and transport controls |
-| `PlaylistsView` | Lists discovered and user-created playlists; supports creation and deletion |
-| `DocumentPicker` | `UIViewControllerRepresentable` wrapper around `UIDocumentPickerViewController` for folder selection |
-
-Data flows from `AudioPlayerManager` (injected as an `@EnvironmentObject`) down to all views. The library is cached to disk as JSON and refreshed in the background on each launch.
+| `LocalMusicApp` | App entry point; opens the library and sets up the tabs |
+| `MusicVault` | What a song and a playlist look like in SyncKit; every read and edit |
+| `LibraryStore` | The library as the views show it; edits, search, sorting, import |
+| `FolderImporter`, `MetadataLoader` | Copy a folder's songs and playlists into the library; read tags, lyrics and playlist files |
+| `SyncStore`, `SyncSetup` | Run sync; the steps to turn it on, add a device and recover |
+| `SyncFolderStore`, `CoordinatedFolderAccess` | The sync folder and access to it |
+| `KeychainSecretStore` | The keys |
+| `AudioPlayerManager`, `SongAssetLoader` | Playback, queue and lock screen; audio decrypted as `AVPlayer` asks for it |
 
 ## AI disclaimer
 
-Please see [docs/AI_DISCLAIMER.md].
+Please see [docs/AI_DISCLAIMER.md](docs/AI_DISCLAIMER.md).
 
 ## License
 
