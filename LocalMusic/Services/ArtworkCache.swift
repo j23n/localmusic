@@ -1,6 +1,7 @@
+import CoreGraphics
+import Foundation
 import ImageIO
 import SyncKit
-import UIKit
 
 /// Reads artwork from SyncKit and keeps what it decoded in memory. Nothing
 /// goes to the disk, where SyncKit has it encrypted.
@@ -10,8 +11,9 @@ import UIKit
 /// `@unchecked Sendable` because `NSCache` is thread-safe but isn't marked so,
 /// and everything else is immutable.
 final class ArtworkCache: @unchecked Sendable {
-    private let thumbnails = NSCache<NSString, UIImage>()
-    private let fullImages = NSCache<NSString, UIImage>()
+    private let thumbnails = NSCache<NSString, CGImage>()
+    private let fullImages = NSCache<NSString, CGImage>()
+    private let colors = NSCache<NSString, CGColor>()
     private let data: @Sendable (BlobReference) async -> Data?
 
     /// Decodes a few images at a time, so fast scrolling neither waits for
@@ -30,6 +32,7 @@ final class ArtworkCache: @unchecked Sendable {
         self.data = data
         thumbnails.countLimit = 400
         fullImages.countLimit = 4
+        colors.countLimit = 64
     }
 
     /// Artwork from `engine`, which fetches what isn't on this device.
@@ -52,7 +55,7 @@ final class ArtworkCache: @unchecked Sendable {
     }
 
     /// The image if it's in memory. `pixels` is the longer side.
-    func cached(_ reference: BlobReference, pixels: CGFloat, isFullSize: Bool = false) -> UIImage? {
+    func cached(_ reference: BlobReference, pixels: CGFloat, isFullSize: Bool = false) -> CGImage? {
         (isFullSize ? fullImages : thumbnails).object(forKey: key(reference, pixels))
     }
 
@@ -60,7 +63,7 @@ final class ArtworkCache: @unchecked Sendable {
     ///
     /// - Parameter isFullSize: for the large picture in Now Playing. Few of
     ///   those are kept.
-    func image(_ reference: BlobReference, pixels: CGFloat, isFullSize: Bool = false) async -> UIImage? {
+    func image(_ reference: BlobReference, pixels: CGFloat, isFullSize: Bool = false) async -> CGImage? {
         let pixels = max(pixels, 1)
         if let image = cached(reference, pixels: pixels, isFullSize: isFullSize) { return image }
         guard !Task.isCancelled, let data = await data(reference), !Task.isCancelled else { return nil }
@@ -69,7 +72,16 @@ final class ArtworkCache: @unchecked Sendable {
         return image
     }
 
-    private func decode(_ data: Data, pixels: CGFloat) async -> UIImage? {
+    /// The average color of the image, for the background of Now Playing.
+    func averageColor(of reference: BlobReference) async -> CGColor? {
+        let key = key(reference, 0)
+        if let color = colors.object(forKey: key) { return color }
+        guard let color = await image(reference, pixels: 80)?.averageColor else { return nil }
+        colors.setObject(color, forKey: key)
+        return color
+    }
+
+    private func decode(_ data: Data, pixels: CGFloat) async -> CGImage? {
         await withCheckedContinuation { continuation in
             decodeQueue.addOperation {
                 let options: [CFString: Any] = [
@@ -81,8 +93,30 @@ final class ArtworkCache: @unchecked Sendable {
                 let image = CGImageSourceCreateWithData(data as CFData, nil).flatMap {
                     CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary)
                 }
-                continuation.resume(returning: image.map { UIImage(cgImage: $0) })
+                continuation.resume(returning: image)
             }
         }
+    }
+}
+
+extension CGImage {
+    /// The mean of all pixels. Meant for small images: it reads every pixel.
+    var averageColor: CGColor? {
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let isDrawn = pixels.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ) else { return false }
+            context.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard isDrawn else { return nil }
+        func mean(_ channel: Int) -> CGFloat {
+            let sum = stride(from: channel, to: pixels.count, by: 4).reduce(0) { $0 + Int(pixels[$1]) }
+            return CGFloat(sum) / CGFloat(width * height * 255)
+        }
+        return CGColor(srgbRed: mean(0), green: mean(1), blue: mean(2), alpha: 1)
     }
 }

@@ -5,9 +5,13 @@ import SyncKit
 enum LibraryFolder {
     /// SyncKit's encrypted copy of the library.
     static func url() throws -> URL {
-        try FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("SyncKit", isDirectory: true)
+        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        #if os(macOS)
+        // A build without the sandbox shares this folder with other apps.
+        return support.appendingPathComponent("LocalMusic/SyncKit", isDirectory: true)
+        #else
+        return support.appendingPathComponent("SyncKit", isDirectory: true)
+        #endif
     }
 
     static func remove() throws {

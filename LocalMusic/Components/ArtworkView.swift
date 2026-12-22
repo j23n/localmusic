@@ -10,7 +10,7 @@ struct ArtworkView: View {
 
     @Environment(LibraryStore.self) private var library
     @Environment(\.displayScale) private var displayScale
-    @State private var image: UIImage?
+    @State private var image: CGImage?
 
     private struct Request: Equatable {
         let artwork: BlobReference?
@@ -26,7 +26,7 @@ struct ArtworkView: View {
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image)
+                Image(decorative: image, scale: displayScale)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {

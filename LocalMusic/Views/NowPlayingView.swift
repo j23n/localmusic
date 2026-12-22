@@ -1,16 +1,13 @@
 import SwiftUI
 import SyncKit
-import UIKit
 
 struct NowPlayingView: View {
     @Environment(AudioPlayerManager.self) private var player
     @Environment(LibraryStore.self) private var library
-    @Environment(\.displayScale) private var displayScale
     @State private var showLyrics = false
     @State private var lyrics: TrackLyrics?
     @State private var lyricsTrackID: EntityID?
-    @State private var artworkColor: UIColor = .systemGray
-    @State private var artworkColorTrackID: EntityID?
+    @State private var artworkColor = Color.gray
     @State private var isSeeking = false
     @State private var seekTarget = 0.0
 
@@ -51,7 +48,7 @@ struct NowPlayingView: View {
     }
 
     private func nowPlayingContent(track: Track) -> some View {
-        let color = Color(artworkColor)
+        let color = artworkColor
         // Only show the flip affordance once the lyrics payload is loaded
         // and confirmed non-empty, so we don't promise content the disk
         // load might fail to deliver.
@@ -290,7 +287,7 @@ struct NowPlayingView: View {
         return String(format: "%d:%02d", mins, secs)
     }
 
-    // MARK: - Auxiliary loads (lyrics + dominant color)
+    // MARK: - Auxiliary loads (lyrics + artwork color)
 
     private func loadAuxiliary(for track: Track) async {
         // Lyrics
@@ -305,137 +302,8 @@ struct NowPlayingView: View {
             }
         }
 
-        // Dominant color — compute once per track and cache.
-        if artworkColorTrackID != track.id {
-            artworkColorTrackID = track.id
-            if let reference = track.artwork,
-               let cached = ArtworkColorCache.color(for: reference) {
-                artworkColor = cached
-            } else if let reference = track.artwork {
-                let image = await library.artwork?.image(reference, pixels: 80 * displayScale)
-                // CIAreaAverage is 50–150 ms; hop off the main actor.
-                let color = await Task.detached {
-                    image?.dominantColor
-                }.value
-                if let color {
-                    ArtworkColorCache.set(color, for: reference)
-                    if artworkColorTrackID == track.id {
-                        artworkColor = color
-                    }
-                } else if artworkColorTrackID == track.id {
-                    artworkColor = .systemGray
-                }
-            } else {
-                artworkColor = .systemGray
-            }
-        }
-    }
-}
-
-// MARK: - Synced Lyrics View
-
-struct SyncedLyricsView: View {
-    let lines: [SyncedLyricLine]
-    let currentTime: Double
-
-    /// Binary-searches for the largest index whose timestamp is `<= currentTime`.
-    /// Replaces a per-tick linear scan over potentially hundreds of lines.
-    /// Exposed as a static helper so tests can verify it without a `View`.
-    static func activeIndex(in lines: [SyncedLyricLine], at currentTime: Double) -> Int {
-        guard !lines.isEmpty else { return 0 }
-        var lo = 0
-        var hi = lines.count - 1
-        var best = 0
-        while lo <= hi {
-            let mid = (lo + hi) / 2
-            if lines[mid].timestamp <= currentTime {
-                best = mid
-                lo = mid + 1
-            } else {
-                hi = mid - 1
-            }
-        }
-        return best
-    }
-
-    private var activeIndex: Int {
-        Self.activeIndex(in: lines, at: currentTime)
-    }
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        Text(line.text)
-                            .font(.body)
-                            .fontWeight(index == activeIndex ? .semibold : .regular)
-                            .foregroundStyle(index == activeIndex ? .primary : .secondary)
-                            .opacity(index == activeIndex ? 1.0 : 0.5)
-                            .id(index)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-            .onChange(of: activeIndex) { _, newIndex in
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    proxy.scrollTo(newIndex, anchor: .center)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Dominant Color Cache
-
-/// Caches the result of `UIImage.dominantColor` per picture so we don't
-/// re-run the (50–150 ms) CIAreaAverage filter on every Now Playing render.
-enum ArtworkColorCache {
-    /// `nonisolated(unsafe)` because `NSCache` is internally thread-safe but
-    /// not `Sendable`-marked in the iOS SDK.
-    nonisolated(unsafe) private static let storage: NSCache<NSString, UIColor> = {
-        let cache = NSCache<NSString, UIColor>()
-        cache.countLimit = 64
-        return cache
-    }()
-
-    static func color(for artwork: BlobReference) -> UIColor? {
-        storage.object(forKey: artwork.description as NSString)
-    }
-
-    static func set(_ color: UIColor, for artwork: BlobReference) {
-        storage.setObject(color, forKey: artwork.description as NSString)
-    }
-}
-
-// MARK: - Dominant Color Extraction
-
-extension UIImage {
-    /// Reused across dominant-color extractions. Creating a `CIContext` is
-    /// the expensive part; the 1×1 CIAreaAverage render is cheap by comparison.
-    private static let dominantColorContext: CIContext = {
-        CIContext(options: [.workingColorSpace: kCFNull as Any])
-    }()
-
-    nonisolated var dominantColor: UIColor? {
-        guard let ciImage = CIImage(image: self) else { return nil }
-        let extent = ciImage.extent
-        let extentVector = CIVector(x: extent.origin.x, y: extent.origin.y,
-                                     z: extent.size.width, w: extent.size.height)
-        guard let filter = CIFilter(name: "CIAreaAverage",
-                                     parameters: [kCIInputImageKey: ciImage,
-                                                  kCIInputExtentKey: extentVector]),
-              let output = filter.outputImage else { return nil }
-
-        var bitmap = [UInt8](repeating: 0, count: 4)
-        let context = UIImage.dominantColorContext
-        context.render(output, toBitmap: &bitmap, rowBytes: 4,
-                       bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-                       format: .RGBA8, colorSpace: nil)
-
-        return UIColor(red: CGFloat(bitmap[0]) / 255,
-                       green: CGFloat(bitmap[1]) / 255,
-                       blue: CGFloat(bitmap[2]) / 255,
-                       alpha: 1)
+        var color: CGColor?
+        if let artwork = track.artwork { color = await library.artwork?.averageColor(of: artwork) }
+        if !Task.isCancelled { artworkColor = color.map { Color(cgColor: $0) } ?? .gray }
     }
 }

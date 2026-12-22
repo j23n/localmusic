@@ -2,6 +2,11 @@ import AVFoundation
 import MediaPlayer
 import Observation
 import SyncKit
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 @Observable
 @MainActor
@@ -25,6 +30,15 @@ final class AudioPlayerManager {
             queue.repeatMode = repeatMode
         }
     }
+    #if os(macOS)
+    /// From 0 to 1, on top of the Mac's own volume.
+    var volume: Double = 1 {
+        didSet {
+            UserDefaults.standard.set(volume, forKey: "volume")
+            player?.volume = Float(volume)
+        }
+    }
+    #endif
     var currentQueue: [Track] = []
     var currentIndex: Int = 0
     /// Whether the current track is still being fetched from the sync folder.
@@ -87,9 +101,13 @@ final class AudioPlayerManager {
         repeatMode = storedMode
         queue.shuffleEnabled = storedShuffle
         queue.repeatMode = storedMode
-        configureAudioSession()
         configureRemoteCommands()
+        #if os(macOS)
+        volume = UserDefaults.standard.object(forKey: "volume") as? Double ?? 1
+        #else
+        configureAudioSession()
         observeAudioSessionEvents()
+        #endif
     }
 
     deinit {
@@ -108,6 +126,9 @@ final class AudioPlayerManager {
 
     // MARK: - Audio Session
 
+    // A Mac has no audio session: other apps go on playing, and nothing
+    // interrupts this one.
+    #if !os(macOS)
     private func configureAudioSession() {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
@@ -181,6 +202,7 @@ final class AudioPlayerManager {
             pause()
         }
     }
+    #endif
 
     // MARK: - Remote Commands
 
@@ -258,7 +280,9 @@ final class AudioPlayerManager {
     func play() {
         // Without an item it's still downloading, and plays once it's here.
         guard let player, player.currentItem != nil else { return }
+        #if !os(macOS)
         activateAudioSession()
+        #endif
         player.play()
         isPlaying = true
         updateNowPlayingElapsed()
@@ -467,7 +491,9 @@ final class AudioPlayerManager {
             handleLoadFailure()
             return
         }
+        #if !os(macOS)
         activateAudioSession()
+        #endif
 
         let item = AVPlayerItem(asset: asset)
         if player == nil {
@@ -475,6 +501,9 @@ final class AudioPlayerManager {
         } else {
             player?.replaceCurrentItem(with: item)
         }
+        #if os(macOS)
+        player?.volume = Float(volume)
+        #endif
         assetLoader = loader
 
         // Wait for the item to be ready before playing.
@@ -554,6 +583,10 @@ final class AudioPlayerManager {
 
     private func updateNowPlayingInfo() {
         guard let track = currentTrack else { return }
+        #if os(macOS)
+        // iOS finds out by itself.
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        #endif
 
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
@@ -568,20 +601,32 @@ final class AudioPlayerManager {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
             return
         }
-        let pixels = Self.nowPlayingArtworkPixels
-        if let image = artwork.cached(reference, pixels: pixels) {
-            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+        if let image = artwork.cached(reference, pixels: Self.nowPlayingArtworkPixels) {
+            info[MPMediaItemPropertyArtwork] = Self.mediaItemArtwork(image)
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
             return
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         Task { [weak self] in
-            guard let image = await artwork.image(reference, pixels: pixels),
+            guard let image = await artwork.image(reference, pixels: Self.nowPlayingArtworkPixels),
                   let self, self.currentTrack?.id == track.id,
                   var info = MPNowPlayingInfoCenter.default().nowPlayingInfo
             else { return }
-            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+            info[MPMediaItemPropertyArtwork] = Self.mediaItemArtwork(image)
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        }
+    }
+
+    /// The system asks for the image on a queue of its own, so the closure
+    /// must not belong to the main actor.
+    nonisolated static func mediaItemArtwork(_ image: CGImage) -> MPMediaItemArtwork {
+        let size = CGSize(width: image.width, height: image.height)
+        return MPMediaItemArtwork(boundsSize: size) { @Sendable _ in
+            #if os(macOS)
+            NSImage(cgImage: image, size: size)
+            #else
+            UIImage(cgImage: image)
+            #endif
         }
     }
 
@@ -591,6 +636,9 @@ final class AudioPlayerManager {
         info[MPMediaItemPropertyPlaybackDuration] = duration
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        #endif
     }
 
     private func refreshNowPlayingProgressIfNeeded() {

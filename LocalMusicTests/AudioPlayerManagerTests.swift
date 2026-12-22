@@ -1,6 +1,7 @@
+import CoreGraphics
 import MediaPlayer
 import Testing
-import UIKit
+@testable import LocalMusic
 
 /// Regression tests for `AudioPlayerManager` integration with MediaPlayer.
 struct AudioPlayerManagerTests {
@@ -10,16 +11,17 @@ struct AudioPlayerManagerTests {
     // inherits MainActor isolation, causing a runtime crash
     // (_dispatch_assert_queue_fail) when MediaPlayer invokes it off-main.
     // The fix is to mark the closure @Sendable.
-    @Test func artworkRequestHandlerCanBeCalledOffMainActor() async {
-        let image = UIImage()
-        let artwork = MPMediaItemArtwork(
-            boundsSize: CGSize(width: 100, height: 100)
-        ) { @Sendable _ in image }
+    @Test func artworkRequestHandlerCanBeCalledOffMainActor() async throws {
+        let png = try Fixtures.picture()
+        let cache = ArtworkCache { _ in png }
+        let reference = Fixtures.track(title: "A").audio
+        let image = try #require(await cache.image(reference, pixels: 100))
+        let artwork = AudioPlayerManager.mediaItemArtwork(image)
 
-        let result = await Task.detached {
-            artwork.image(at: CGSize(width: 50, height: 50))
+        let isThere = await Task.detached {
+            artwork.image(at: CGSize(width: 50, height: 50)) != nil
         }.value
 
-        #expect(result != nil)
+        #expect(isThere)
     }
 }

@@ -7,6 +7,16 @@ struct FolderBookmark {
     /// The folder that SyncKit's objects go to.
     static var sync: FolderBookmark { FolderBookmark(key: "syncFolderBookmark") }
 
+    // Only a Mac asks for these. Elsewhere every bookmark of a picked folder
+    // is security-scoped.
+    #if os(macOS)
+    private static let creationOptions: URL.BookmarkCreationOptions = .withSecurityScope
+    private static let resolutionOptions: URL.BookmarkResolutionOptions = .withSecurityScope
+    #else
+    private static let creationOptions: URL.BookmarkCreationOptions = []
+    private static let resolutionOptions: URL.BookmarkResolutionOptions = []
+    #endif
+
     let key: String
     private let defaults: UserDefaults
 
@@ -22,7 +32,7 @@ struct FolderBookmark {
         let isAccessing = url.startAccessingSecurityScopedResource()
         defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
         do {
-            defaults.set(try url.bookmarkData(), forKey: key)
+            defaults.set(try url.bookmarkData(options: Self.creationOptions), forKey: key)
             return true
         } catch {
             Log.persistence.error("Failed to save folder bookmark: \(error.localizedDescription)")
@@ -34,7 +44,7 @@ struct FolderBookmark {
         guard let data = defaults.data(forKey: key) else { return nil }
         var isStale = false
         do {
-            let url = try URL(resolvingBookmarkData: data, bookmarkDataIsStale: &isStale)
+            let url = try URL(resolvingBookmarkData: data, options: Self.resolutionOptions, bookmarkDataIsStale: &isStale)
             if isStale { save(url) }
             return url
         } catch {

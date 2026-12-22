@@ -1,7 +1,7 @@
 import Foundation
 import SyncKit
 
-/// What the app says about errors from SyncKit.
+/// What the app says about errors and warnings from SyncKit.
 enum SyncMessage {
     static func text(for error: any Error) -> String {
         switch error {
@@ -34,6 +34,30 @@ enum SyncMessage {
         case .notUploadedYet: "The device that added this song hasn't finished uploading it."
         case .notDownloaded: "This song isn't on this device yet."
         case .damaged, .untrusted, .unknownKeyring, .replaced: "Something in the sync folder is damaged or hasn't arrived yet. Try again later."
+        }
+    }
+
+    /// - Parameter device: the name of the device that the warning is about.
+    static func text(for warning: SyncWarning, device: String) -> String {
+        switch warning {
+        case .recoveryCodeChanged:
+            "Another device changed the recovery code. The one you saved before no longer works."
+        case .disputed:
+            "Your devices removed each other, or the recovery code was changed on two of them at once. Until that's settled, nothing is deleted from the sync folder."
+        case .held:
+            "“\(device)” was removed, but the device that removed it was removed too. Do you still have it? This device sends no changes until you decide."
+        case .leftOut:
+            "This device isn't on the list of devices any more, because another change to the list came first. Add it again from another device if this doesn't go away."
+        case .otherVault(let wins):
+            wins ? "Another device turned on sync at the same time. If it's yours, add this device to that library."
+                : "Another device turned on sync at the same time. If it's yours, add it to this library."
+        case .quiet:
+            "“\(device)” hasn't synced for more than two weeks. If you no longer have it, remove it."
+        case .damaged(let count):
+            count == 1 ? "A file in the sync folder is damaged. Some changes may not arrive."
+                : "\(count) files in the sync folder are damaged. Some changes may not arrive."
+        case .behind:
+            "Changes from “\(device)” don't arrive completely. Open LocalMusic on that device."
         }
     }
 }

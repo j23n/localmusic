@@ -216,39 +216,9 @@ private struct WarningRow: View {
     @Environment(SyncStore.self) private var sync
     @State private var deviceName = "A device"
 
-    private var device: String? {
-        switch warning {
-        case .held(let device), .quiet(let device), .behind(let device): device
-        default: nil
-        }
-    }
-
-    private var text: String {
-        switch warning {
-        case .recoveryCodeChanged:
-            "Another device changed the recovery code. The one you saved before no longer works."
-        case .disputed:
-            "Your devices removed each other, or the recovery code was changed on two of them at once. Until that's settled, nothing is deleted from the sync folder."
-        case .held:
-            "“\(deviceName)” was removed, but the device that removed it was removed too. Do you still have it? This device sends no changes until you decide."
-        case .leftOut:
-            "This device isn't on the list of devices any more, because another change to the list came first. Add it again from another device if this doesn't go away."
-        case .otherVault(let wins):
-            wins ? "Another device turned on sync at the same time. If it's yours, add this device to that library."
-                : "Another device turned on sync at the same time. If it's yours, add it to this library."
-        case .quiet:
-            "“\(deviceName)” hasn't synced for more than two weeks. If you no longer have it, remove it."
-        case .damaged(let count):
-            count == 1 ? "A file in the sync folder is damaged. Some changes may not arrive."
-                : "\(count) files in the sync folder are damaged. Some changes may not arrive."
-        case .behind:
-            "Changes from “\(deviceName)” don't arrive completely. Open LocalMusic on that device."
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(text, systemImage: "exclamationmark.triangle")
+            Label(SyncMessage.text(for: warning, device: deviceName), systemImage: "exclamationmark.triangle")
                 .font(.callout)
             HStack {
                 switch warning {
@@ -268,8 +238,8 @@ private struct WarningRow: View {
             }
             .buttonStyle(.bordered)
         }
-        .task(id: device) {
-            if let device { deviceName = await sync.name(of: device) }
+        .task(id: warning.device) {
+            if let device = warning.device { deviceName = await sync.name(of: device) }
         }
     }
 }
