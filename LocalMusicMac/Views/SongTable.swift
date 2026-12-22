@@ -1,0 +1,155 @@
+import CoreTransferable
+import SwiftUI
+import SyncKit
+import UniformTypeIdentifiers
+
+/// A song that's dragged onto a playlist, or to another place in one.
+struct DraggedSong: Codable, Transferable {
+    /// `nil` when the playlist has a song that isn't in the library.
+    let track: EntityID?
+    /// Its place, when it comes from a playlist.
+    var entry: String?
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .localMusicSong)
+    }
+}
+
+extension UTType {
+    /// Declared in Info.plist.
+    static let localMusicSong = UTType(exportedAs: "com.j23n.localmusic.song")
+}
+
+// MARK: - Cells
+
+/// The artwork, which plays the song, and the title.
+struct TitleCell: View {
+    let track: Track
+    let onPlay: () -> Void
+    @Environment(AudioPlayerManager.self) private var player
+    @Environment(LibraryStore.self) private var library
+    @State private var isHovering = false
+
+    private var isCurrent: Bool { player.currentTrack?.id == track.id }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: onPlay) {
+                ArtworkView(artwork: track.artwork, pointSize: 32)
+                    .frame(width: 32, height: 32)
+                    .overlay { mark }
+                    .clipShape(.rect(cornerRadius: 6))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Play \(track.title)")
+            Text(track.title)
+                .fontWeight(.medium)
+                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+                .help(track.title)
+        }
+        .opacity(library.isOnDevice(track) ? 1 : 0.5)
+        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .onHover { isHovering = $0 }
+    }
+
+    @ViewBuilder
+    private var mark: some View {
+        if isHovering && !(isCurrent && player.isPlaying) {
+            Image(systemName: "play.fill")
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black.opacity(0.5))
+        } else if isCurrent {
+            Group {
+                if player.isPlaying { NowPlayingBars().frame(width: 13, height: 12) } else { Color.clear }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black.opacity(0.5))
+        }
+    }
+}
+
+struct TextCell: View {
+    let text: String
+    let track: Track
+    var isSecondary = false
+    @Environment(LibraryStore.self) private var library
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(isSecondary ? .secondary : .primary)
+            .lineLimit(1)
+            .opacity(library.isOnDevice(track) ? 1 : 0.5)
+    }
+}
+
+/// The length, with a button to download a song that isn't on this Mac.
+struct TimeCell: View {
+    let track: Track
+    @Environment(AppModel.self) private var app
+    @Environment(LibraryStore.self) private var library
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if app.downloading.contains(track.id) {
+                ProgressView().controlSize(.mini)
+            } else if !library.isOnDevice(track) {
+                Button("Download \(track.title)", systemImage: "icloud.and.arrow.down") { app.download([track]) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Download")
+            }
+            Text(MacText.time(track.duration))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+// MARK: - Menu
+
+/// What can be done with the chosen songs.
+struct SongMenu: View {
+    let tracks: [Track]
+    /// In a playlist, takes them out of it.
+    var onRemove: (() -> Void)?
+    let onPlay: () -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(LibraryStore.self) private var library
+    @Environment(SyncStore.self) private var sync
+
+    var body: some View {
+        if !tracks.isEmpty {
+            Button("Play", action: onPlay)
+            Divider()
+            if tracks.contains(where: { !library.isOnDevice($0) }) {
+                Button("Download") { app.download(tracks) }
+            }
+            // Otherwise the next sync would fetch them again.
+            if sync.phase == .on, !sync.keepsAllSongs, tracks.contains(where: library.isOnDevice) {
+                Button("Remove Download") { app.removeDownloads(of: tracks) }
+            }
+            Button(tracks.count == 1 ? "Export a Copy…" : "Export Copies…") { app.exportCopies(of: tracks) }
+                .disabled(app.exportProgress != nil)
+            Divider()
+            Menu("Add to Playlist") {
+                Button("New Playlist…") { app.newPlaylistSongs = tracks.map(\.id) }
+                Divider()
+                ForEach(library.playlists) { playlist in
+                    Button(playlist.name) { library.add(tracks.map(\.id), to: playlist.id) }
+                }
+            }
+        }
+        if let onRemove {
+            Button("Remove from Playlist", action: onRemove)
+        }
+        if !tracks.isEmpty {
+            Divider()
+            Button("Delete from Library…") { app.songsToDelete = tracks }
+        }
+    }
+}
