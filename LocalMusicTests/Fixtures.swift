@@ -1,49 +1,34 @@
 import Foundation
+import SyncKit
 @testable import LocalMusic
 
-/// Process-wide lock taken by every test suite that mutates the shared
-/// `ArtworkCache.directoryOverride` / `LyricsCache.directoryOverride`
-/// globals. `@Suite(.serialized)` only serializes within a suite, but
-/// these globals are read by all three of our cache-touching suites
-/// (`ArtworkCacheTests`, `LyricsCacheTests`, `PersistenceManagerTests`),
-/// so we serialize across suites via this lock.
-enum CacheTestLock {
-    nonisolated(unsafe) private static let lock = NSLock()
-
-    static func acquire() { lock.lock() }
-    static func release() { lock.unlock() }
-}
-
-/// Shared helpers for building lightweight `Track` values without touching
-/// the filesystem. The URL is synthesized; tests that need real files build
-/// their own.
+/// Shared helpers for building lightweight `Track` values without a vault.
+/// Their audio doesn't exist.
 enum Fixtures {
 
     static func track(
         title: String,
         artist: String = "Artist",
         album: String = "Album",
-        duration: Double = 180,
-        path: String? = nil
+        duration: Double = 180
     ) -> Track {
-        let url = URL(fileURLWithPath: path ?? "/fixtures/\(UUID().uuidString)/\(title).mp3")
+        let name = UUID().uuidString.lowercased()
+        let hash = String(repeating: "0", count: 64)
         return Track(
-            id: Track.stableID(for: url),
-            url: url,
+            id: EntityID(kind: Track.kind, name: name)!,
             title: title,
             artist: artist,
             album: album,
             duration: duration,
-            hasArtwork: false,
+            fileExtension: "mp3",
+            audio: BlobReference("\(name)/\(name)/1/\(hash)")!,
+            artwork: nil,
             hasLyrics: false
         )
     }
 
     /// Generates `count` tracks with deterministic titles "T0", "T1", ….
-    /// The path is unique per index so `Track.stableID` produces distinct IDs.
     static func tracks(_ count: Int) -> [Track] {
-        (0..<count).map { i in
-            track(title: "T\(i)", path: "/fixtures/track-\(i).mp3")
-        }
+        (0..<count).map { track(title: "T\($0)") }
     }
 }

@@ -340,20 +340,14 @@ struct PlaybackQueueTests {
         let tracks = Fixtures.tracks(3)
         _ = q.play(track: tracks[1], queue: tracks, startIndex: 1)
 
-        let updated = Track(
-            id: tracks[1].id,
-            url: tracks[1].url,
-            title: "Retitled",
-            artist: "New Artist",
-            album: "New Album",
-            duration: 240,
-            hasArtwork: true,
-            hasLyrics: true
-        )
+        var updated = tracks[1]
+        updated.title = "Retitled"
+        updated.artist = "New Artist"
+        updated.album = "New Album"
+        updated.duration = 240
+        updated.hasLyrics = true
 
-        q.refreshTrackMetadata { url in
-            url.standardized == tracks[1].url.standardized ? updated : nil
-        }
+        q.refreshTrackMetadata { $0 == updated.id ? updated : nil }
 
         #expect(q.currentIndex == 1)
         #expect(q.currentQueue.map(\.id) == tracks.map(\.id))
@@ -361,35 +355,10 @@ struct PlaybackQueueTests {
         #expect(q.currentQueue[1].artist == "New Artist")
         #expect(q.currentQueue[1].album == "New Album")
         #expect(q.currentQueue[1].duration == 240)
-        #expect(q.currentQueue[1].hasArtwork)
         #expect(q.currentQueue[1].hasLyrics)
         #expect(q.unshuffledQueue[1].title == "Retitled")
         #expect(q.currentTrack?.title == "Retitled")
         #expect(q.currentQueue[0].title == tracks[0].title, "unmatched tracks stay as-is")
-    }
-
-    @Test func refreshTrackMetadata_matchesStandardizedURLs() {
-        var q = PlaybackQueue()
-        let tracks = Fixtures.tracks(2)
-        _ = q.play(track: tracks[0], queue: tracks, startIndex: 0)
-
-        let dotted = URL(fileURLWithPath: "/fixtures/./track-0.mp3")
-        let updated = Track(
-            id: tracks[0].id,
-            url: tracks[0].url,
-            title: "From Dotted Path",
-            artist: tracks[0].artist,
-            album: tracks[0].album,
-            duration: tracks[0].duration,
-            hasArtwork: false,
-            hasLyrics: false
-        )
-
-        q.refreshTrackMetadata { url in
-            url.standardized.path == dotted.standardized.path ? updated : nil
-        }
-
-        #expect(q.currentQueue[0].title == "From Dotted Path")
     }
 
     @Test func refreshTrackMetadata_preservesShuffleLayout() {
@@ -401,21 +370,13 @@ struct PlaybackQueueTests {
         let unshuffledBefore = q.unshuffledQueue.map(\.id)
         let indexBefore = q.currentIndex
 
-        let byURL = Dictionary(uniqueKeysWithValues: tracks.map { track in
-            let refreshed = Track(
-                id: track.id,
-                url: track.url,
-                title: "Updated \(track.title)",
-                artist: track.artist,
-                album: track.album,
-                duration: track.duration,
-                hasArtwork: false,
-                hasLyrics: false
-            )
-            return (track.url.standardized, refreshed)
+        let updated = Dictionary(uniqueKeysWithValues: tracks.map { track in
+            var track = track
+            track.title = "Updated \(track.title)"
+            return (track.id, track)
         })
 
-        q.refreshTrackMetadata { byURL[$0.standardized] }
+        q.refreshTrackMetadata { updated[$0] }
 
         #expect(q.currentIndex == indexBefore)
         #expect(q.currentQueue.map(\.id) == orderBefore)

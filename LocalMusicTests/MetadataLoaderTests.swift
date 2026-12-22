@@ -54,36 +54,6 @@ final class MetadataLoaderTests {
         #expect(resolved != nil)
     }
 
-    // MARK: - relativePath
-
-    @Test func relativePath_insideBaseDir() {
-        let base = URL(fileURLWithPath: "/music")
-        let track = URL(fileURLWithPath: "/music/Artist/Album/song.mp3")
-        #expect(
-            MetadataLoader.relativePath(for: track, relativeTo: base) ==
-            "Artist/Album/song.mp3"
-        )
-    }
-
-    @Test func relativePath_baseDirWithTrailingSlashEqualsWithout() {
-        let track = URL(fileURLWithPath: "/music/song.mp3")
-        let baseA = URL(fileURLWithPath: "/music")
-        let baseB = URL(fileURLWithPath: "/music/")
-        #expect(
-            MetadataLoader.relativePath(for: track, relativeTo: baseA) ==
-            MetadataLoader.relativePath(for: track, relativeTo: baseB)
-        )
-    }
-
-    @Test func relativePath_outsideBaseDirReturnsAbsolute() {
-        let base = URL(fileURLWithPath: "/music")
-        let track = URL(fileURLWithPath: "/elsewhere/song.mp3")
-        #expect(
-            MetadataLoader.relativePath(for: track, relativeTo: base) ==
-            "/elsewhere/song.mp3"
-        )
-    }
-
     // MARK: - parsePlaylist (.m3u)
 
     @Test func parseM3U_skipsCommentsAndBlankLines() throws {
@@ -155,78 +125,21 @@ final class MetadataLoaderTests {
         #expect(playlist.rawPaths == ["a.mp3"])
     }
 
-    // MARK: - writePlaylist round-trip
+    // MARK: - collectAudioFiles empty vs inaccessible
 
-    @Test func roundTrip_m3u() throws {
-        try touch("one.mp3"); try touch("two.mp3")
-        let original = Playlist(
-            fileURL: tempDir.appendingPathComponent("rt.m3u"),
-            name: "rt",
-            trackURLs: [
-                tempDir.appendingPathComponent("one.mp3"),
-                tempDir.appendingPathComponent("two.mp3")
-            ],
-            rawPaths: ["one.mp3", "two.mp3"]
-        )
-        MetadataLoader.writePlaylist(original)
-
-        let parsed = try #require(MetadataLoader.parsePlaylist(at: original.fileURL))
-        #expect(parsed.rawPaths == ["one.mp3", "two.mp3"])
-        #expect(parsed.trackURLs.count == 2)
-
-        let written = try String(contentsOf: original.fileURL, encoding: .utf8)
-        #expect(written.hasPrefix("#EXTM3U"))
+    @Test func collectAudioFiles_findsSupportedFilesInSubfolders() throws {
+        try FileManager.default.createDirectory(at: tempDir.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        for name in ["a.mp3", "sub/b.FLAC", "cover.jpg", "mix.m3u"] { try touch(name) }
+        let files = try #require(MetadataLoader.collectAudioFiles(in: tempDir))
+        #expect(Set(files.map(\.lastPathComponent)) == ["a.mp3", "b.FLAC"])
     }
 
-    @Test func roundTrip_pls() throws {
-        try touch("one.mp3"); try touch("two.mp3")
-        let original = Playlist(
-            fileURL: tempDir.appendingPathComponent("rt.pls"),
-            name: "rt",
-            trackURLs: [
-                tempDir.appendingPathComponent("one.mp3"),
-                tempDir.appendingPathComponent("two.mp3")
-            ],
-            rawPaths: ["one.mp3", "two.mp3"]
-        )
-        MetadataLoader.writePlaylist(original)
-
-        let written = try String(contentsOf: original.fileURL, encoding: .utf8)
-        #expect(written.contains("[playlist]"))
-        #expect(written.contains("File1=one.mp3"))
-        #expect(written.contains("File2=two.mp3"))
-        #expect(written.contains("NumberOfEntries=2"))
-        #expect(written.contains("Version=2"))
+    @Test func collectAudioFiles_emptyDirectoryIsEmpty() {
+        #expect(MetadataLoader.collectAudioFiles(in: tempDir) == [])
     }
 
-    // MARK: - createPlaylist
-
-    @Test func createPlaylist_writesEmptyM3UFile() throws {
-        let playlist = MetadataLoader.createPlaylist(name: "Mix", in: tempDir)
-        #expect(FileManager.default.fileExists(atPath: playlist.fileURL.path))
-        let contents = try String(contentsOf: playlist.fileURL, encoding: .utf8)
-        #expect(contents.contains("#EXTM3U"))
-        #expect(playlist.trackURLs == [])
-    }
-
-    // MARK: - scanFolder empty vs inaccessible
-
-    @Test func scanFolder_emptyDirectoryIsSuccessEmpty() async {
-        let result = await MetadataLoader.scanFolder(at: tempDir)
-        guard case .success(let tracks) = result.outcome else {
-            Issue.record("expected success([]) for an empty directory")
-            return
-        }
-        #expect(tracks.isEmpty)
-    }
-
-    @Test func scanFolder_missingDirectoryIsInaccessible() async {
-        let missing = tempDir.appendingPathComponent("does-not-exist", isDirectory: true)
-        let result = await MetadataLoader.scanFolder(at: missing)
-        guard case .inaccessible = result.outcome else {
-            Issue.record("expected inaccessible for a missing directory")
-            return
-        }
+    @Test func collectAudioFiles_missingDirectoryReturnsNil() {
+        #expect(MetadataLoader.collectAudioFiles(in: tempDir.appendingPathComponent("does-not-exist")) == nil)
     }
 
     // MARK: - parseSYLT

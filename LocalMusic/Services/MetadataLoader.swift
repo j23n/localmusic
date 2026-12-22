@@ -1,23 +1,18 @@
 import AVFoundation
-import UIKit
+import Foundation
 
-/// Progress payload published while a folder scan is in flight.
-struct ScanProgress: Sendable, Equatable {
-    var completed: Int
-    var total: Int
+/// A playlist file (`.m3u`, `.m3u8` or `.pls`) found in a folder.
+/// `trackURLs` and `rawPaths` are parallel.
+struct PlaylistFile: Sendable {
+    let fileURL: URL
+    let name: String
+    let trackURLs: [URL]
+    /// The paths as the file has them.
+    let rawPaths: [String]
 }
 
-/// Distinguishes a successful scan that found nothing from a failed
-/// root listing. An empty folder is a real result (the library should
-/// clear); an inaccessible folder should keep the cached library.
-struct FolderScanResult: Sendable {
-    enum Outcome: Sendable {
-        case success([Track])
-        case inaccessible
-    }
-    var outcome: Outcome
-}
-
+/// Reads what an import needs from a folder: audio files, their metadata and
+/// playlist files. Security-scoped access to the folder must be active.
 struct MetadataLoader {
 
     static let supportedExtensions: Set<String> = [
@@ -28,75 +23,7 @@ struct MetadataLoader {
         "m3u", "m3u8", "pls"
     ]
 
-    /// Maximum number of concurrent metadata loads. AVFoundation hits the file
-    /// system aggressively, so we cap concurrency to avoid descriptor pressure.
-    private static let scanConcurrency = 8
-
     // MARK: - Folder Scanning
-
-    /// Caller must ensure security-scoped access is already active on `url`.
-    /// Reports progress periodically via `onProgress`. Collection runs off
-    /// the caller's actor so a large tree walk does not hitch the main thread.
-    static func scanFolder(at url: URL,
-                           onProgress: (@Sendable (ScanProgress) -> Void)? = nil) async -> FolderScanResult {
-        // Detached so `collectAudioFiles` is not the first synchronous work
-        // on whoever called us (typically `@MainActor` LibraryStore).
-        let collectTask = Task.detached(priority: .userInitiated) {
-            collectAudioFiles(in: url)
-        }
-        let listing = await withTaskCancellationHandler {
-            await collectTask.value
-        } onCancel: {
-            collectTask.cancel()
-        }
-
-        guard let audioURLs = listing else {
-            Log.scan.warning("Scan folder: \(url.lastPathComponent) — root listing failed")
-            return FolderScanResult(outcome: .inaccessible)
-        }
-        if Task.isCancelled {
-            return FolderScanResult(outcome: .success([]))
-        }
-
-        let total = audioURLs.count
-        Log.scan.info("Scan folder: \(url.lastPathComponent) — found \(total) audio files")
-        guard total > 0 else {
-            onProgress?(ScanProgress(completed: 0, total: 0))
-            return FolderScanResult(outcome: .success([]))
-        }
-
-        var tracks: [Track] = []
-        tracks.reserveCapacity(total)
-
-        // The order tracks land in is determined by the TaskGroup; LibraryStore
-        // re-sorts according to the active sort option in `ingest`, so we
-        // skip an extra `sorted` here.
-        await withTaskGroup(of: Track.self) { group in
-            var iterator = audioURLs.makeIterator()
-            let seed = min(scanConcurrency, total)
-            for _ in 0..<seed {
-                guard let next = iterator.next() else { break }
-                group.addTask { await loadTrack(from: next) }
-            }
-            var completed = 0
-            for await track in group {
-                if Task.isCancelled {
-                    group.cancelAll()
-                    break
-                }
-                tracks.append(track)
-                completed += 1
-                if completed % 25 == 0 || completed == total {
-                    onProgress?(ScanProgress(completed: completed, total: total))
-                }
-                if let next = iterator.next() {
-                    group.addTask { await loadTrack(from: next) }
-                }
-            }
-        }
-
-        return FolderScanResult(outcome: .success(tracks))
-    }
 
     /// Iterative walk via `contentsOfDirectory(at:)`. Returns `nil` when the
     /// *root* listing fails; nested directories that cannot be listed are
@@ -106,7 +33,7 @@ struct MetadataLoader {
     /// for security-scoped access), unlike `FileManager.enumerator` which
     /// resolves symlinks and can produce `/private/var/...` paths that fall
     /// outside the security scope.
-    private static func collectAudioFiles(in directory: URL) -> [URL]? {
+    static func collectAudioFiles(in directory: URL) -> [URL]? {
         let fm = FileManager.default
         guard let rootContents = try? fm.contentsOfDirectory(
             at: directory,
@@ -149,20 +76,14 @@ struct MetadataLoader {
 
     // MARK: - Single Track Metadata
 
-    static func loadTrack(from url: URL) async -> Track {
+    static func loadMetadata(from url: URL) async -> SongMetadata {
         let asset = AVURLAsset(url: url)
-        let fallbackTitle = url.deletingPathExtension().lastPathComponent
-
-        var title = fallbackTitle
-        var artist = "Unknown Artist"
-        var album = "Unknown Album"
-        var duration: Double = 0
-        var artworkData: Data?
+        var song = SongMetadata(title: url.deletingPathExtension().lastPathComponent)
 
         do {
             let durationTime = try await asset.load(.duration)
-            duration = CMTimeGetSeconds(durationTime)
-            if duration.isNaN || duration.isInfinite { duration = 0 }
+            let duration = CMTimeGetSeconds(durationTime)
+            song.duration = duration.isFinite ? duration : 0
         } catch { }
 
         do {
@@ -173,19 +94,19 @@ struct MetadataLoader {
                 switch key {
                 case .commonKeyTitle:
                     if let value = try? await item.load(.stringValue), !value.isEmpty {
-                        title = value
+                        song.title = value
                     }
                 case .commonKeyArtist:
                     if let value = try? await item.load(.stringValue), !value.isEmpty {
-                        artist = value
+                        song.artist = value
                     }
                 case .commonKeyAlbumName:
                     if let value = try? await item.load(.stringValue), !value.isEmpty {
-                        album = value
+                        song.album = value
                     }
                 case .commonKeyArtwork:
-                    if let data = try? await item.load(.dataValue) {
-                        artworkData = data
+                    if let data = try? await item.load(.dataValue), !data.isEmpty {
+                        song.artwork = data
                     }
                 default:
                     break
@@ -193,40 +114,11 @@ struct MetadataLoader {
             }
         } catch { }
 
-        // Persist artwork to disk cache instead of the in-memory Track.
-        var hasArtwork = false
-        if let data = artworkData, !data.isEmpty {
-            ArtworkCache.storeSync(data, for: url)
-            hasArtwork = true
-        } else {
-            // Clean up stale artwork from a prior scan.
-            if ArtworkCache.hasArtwork(for: url) {
-                ArtworkCache.remove(for: url)
-            }
-        }
-
-        // Persist lyrics to disk cache; only `hasLyrics` lives on the Track.
-        let unsynced = await extractUnsyncedLyrics(from: asset)
-        let synced = await extractSyncedLyrics(from: asset)
-        let lyrics = TrackLyrics(unsynced: unsynced, synced: synced)
-        var hasLyrics = false
-        if !lyrics.isEmpty {
-            LyricsCache.storeSync(lyrics, for: url)
-            hasLyrics = true
-        } else if LyricsCache.hasLyrics(for: url) {
-            LyricsCache.remove(for: url)
-        }
-
-        return Track(
-            id: Track.stableID(for: url),
-            url: url,
-            title: title,
-            artist: artist,
-            album: album,
-            duration: duration,
-            hasArtwork: hasArtwork,
-            hasLyrics: hasLyrics
+        song.lyrics = TrackLyrics(
+            unsynced: await extractUnsyncedLyrics(from: asset),
+            synced: await extractSyncedLyrics(from: asset)
         )
+        return song
     }
 
     // MARK: - Lyrics Extraction
@@ -370,8 +262,8 @@ struct MetadataLoader {
 
     // MARK: - Playlist Discovery
 
-    static func scanPlaylists(in directory: URL) async -> [Playlist] {
-        let walk = Task.detached(priority: .userInitiated) { () -> [Playlist] in
+    static func scanPlaylists(in directory: URL) async -> [PlaylistFile] {
+        let walk = Task.detached(priority: .userInitiated) { () -> [PlaylistFile] in
             let files = collectPlaylistFiles(in: directory)
             return files.compactMap { parsePlaylist(at: $0) }
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -408,7 +300,7 @@ struct MetadataLoader {
         return results
     }
 
-    static func parsePlaylist(at url: URL) -> Playlist? {
+    static func parsePlaylist(at url: URL) -> PlaylistFile? {
         guard let content = try? String(contentsOf: url, encoding: .utf8) else {
             // Try Latin-1 as fallback
             guard let content = try? String(contentsOf: url, encoding: .isoLatin1) else {
@@ -420,7 +312,7 @@ struct MetadataLoader {
         return parsePlaylistContent(content, url: url)
     }
 
-    private static func parsePlaylistContent(_ content: String, url: URL) -> Playlist? {
+    private static func parsePlaylistContent(_ content: String, url: URL) -> PlaylistFile? {
         let ext = url.pathExtension.lowercased()
         let baseDir = url.deletingLastPathComponent()
         let name = url.deletingPathExtension().lastPathComponent
@@ -432,9 +324,9 @@ struct MetadataLoader {
             entries = parseM3U(content, baseDir: baseDir)
         }
 
-        return Playlist(fileURL: url, name: name,
-                        trackURLs: entries.map(\.url),
-                        rawPaths: entries.map(\.rawPath))
+        return PlaylistFile(fileURL: url, name: name,
+                            trackURLs: entries.map(\.url),
+                            rawPaths: entries.map(\.rawPath))
     }
 
     private static func parseM3U(_ content: String, baseDir: URL) -> [(rawPath: String, url: URL)] {
@@ -482,93 +374,5 @@ struct MetadataLoader {
         let ext = url.pathExtension.lowercased()
         guard supportedExtensions.contains(ext) else { return nil }
         return url
-    }
-
-    // MARK: - Playlist Writing
-
-    static func writePlaylist(_ playlist: Playlist) {
-        let ext = playlist.fileURL.pathExtension.lowercased()
-        let baseDir = playlist.fileURL.deletingLastPathComponent()
-        let content: String
-
-        if ext == "pls" {
-            content = buildPLS(trackURLs: playlist.trackURLs, baseDir: baseDir)
-        } else {
-            content = buildM3U(trackURLs: playlist.trackURLs, baseDir: baseDir)
-        }
-
-        do {
-            try content.write(to: playlist.fileURL, atomically: true, encoding: .utf8)
-        } catch {
-            Log.persistence.error("Failed to write playlist \(playlist.fileURL.lastPathComponent): \(error.localizedDescription)")
-        }
-    }
-
-    static func createPlaylist(name: String, in directory: URL) -> Playlist {
-        let baseName = sanitizedPlaylistBaseName(name)
-        let fileURL = uniquePlaylistFileURL(baseName: baseName, in: directory)
-        let displayName = fileURL.deletingPathExtension().lastPathComponent
-        let playlist = Playlist(fileURL: fileURL, name: displayName, trackURLs: [], rawPaths: [])
-        let content = "#EXTM3U\n"
-        do {
-            try content.write(to: fileURL, atomically: true, encoding: .utf8)
-        } catch {
-            Log.persistence.error("Failed to create playlist \(fileURL.lastPathComponent): \(error.localizedDescription)")
-        }
-        return playlist
-    }
-
-    /// Replaces `/` and `:` and strips `..` so `appendingPathComponent`
-    /// cannot nest or escape `directory`.
-    static func sanitizedPlaylistBaseName(_ name: String) -> String {
-        var result = name
-        result = result.replacingOccurrences(of: "/", with: "-")
-        result = result.replacingOccurrences(of: ":", with: "-")
-        while result.contains("..") {
-            result = result.replacingOccurrences(of: "..", with: "")
-        }
-        result = result.trimmingCharacters(in: .whitespacesAndNewlines)
-        return result.isEmpty ? "Playlist" : result
-    }
-
-    private static func uniquePlaylistFileURL(baseName: String, in directory: URL) -> URL {
-        let fm = FileManager.default
-        var candidate = directory.appendingPathComponent("\(baseName).m3u")
-        var n = 2
-        while fm.fileExists(atPath: candidate.path) {
-            candidate = directory.appendingPathComponent("\(baseName) \(n).m3u")
-            n += 1
-        }
-        return candidate
-    }
-
-    static func relativePath(for trackURL: URL, relativeTo baseDir: URL) -> String {
-        let trackPath = trackURL.standardized.path
-        let basePath = baseDir.standardized.path.hasSuffix("/")
-            ? baseDir.standardized.path
-            : baseDir.standardized.path + "/"
-        if trackPath.hasPrefix(basePath) {
-            return String(trackPath.dropFirst(basePath.count))
-        }
-        return trackPath
-    }
-
-    private static func buildM3U(trackURLs: [URL], baseDir: URL) -> String {
-        var lines = ["#EXTM3U"]
-        for url in trackURLs {
-            lines.append(relativePath(for: url, relativeTo: baseDir))
-        }
-        return lines.joined(separator: "\n") + "\n"
-    }
-
-    private static func buildPLS(trackURLs: [URL], baseDir: URL) -> String {
-        var lines = ["[playlist]"]
-        for (i, url) in trackURLs.enumerated() {
-            let num = i + 1
-            lines.append("File\(num)=\(relativePath(for: url, relativeTo: baseDir))")
-        }
-        lines.append("NumberOfEntries=\(trackURLs.count)")
-        lines.append("Version=2")
-        return lines.joined(separator: "\n") + "\n"
     }
 }

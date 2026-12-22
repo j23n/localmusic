@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(LibraryStore.self) private var library
+    @Environment(SyncStore.self) private var sync
 
     private static let githubURL = URL(string: "https://github.com/j23n/localmusic")!
 
@@ -19,50 +20,8 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Music Folder") {
-                    Button {
-                        showFolderPicker = true
-                    } label: {
-                        LabeledContent {
-                            Text(library.folderURL?.lastPathComponent ?? "Not selected")
-                                .foregroundStyle(.secondary)
-                        } label: {
-                            Label("Folder", systemImage: "folder")
-                        }
-                    }
-                    .tint(.primary)
-
-                    Button {
-                        Task { await library.rescan() }
-                    } label: {
-                        Label("Reload Music", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(library.folderURL == nil || library.isScanning)
-
-                    if let lastSynced = library.lastSynced {
-                        LabeledContent("Last Synced", value: lastSynced, format: .dateTime)
-                    }
-
-                    if library.isScanning {
-                        if let progress = library.scanProgress, progress.total > 0 {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ProgressView(value: Double(progress.completed),
-                                             total: Double(max(progress.total, 1)))
-                                Text("Scanning \(progress.completed) of \(progress.total)…")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
-                            }
-                        } else {
-                            HStack {
-                                ProgressView()
-                                Text("Scanning folder…")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
+                syncSection
+                importSection
 
                 Section("Stats") {
                     LabeledContent("Total Songs", value: "\(library.tracks.count)")
@@ -92,7 +51,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("LocalMusic plays audio files from a folder of your choice — no streaming, no accounts.")
+                        Text("LocalMusic plays your own audio files and keeps them in step on your devices, end-to-end encrypted — no streaming, no accounts.")
                             .font(.callout)
 
                         Text("Found a bug or have feedback? Open an issue or get in touch:")
@@ -113,6 +72,12 @@ struct SettingsView: View {
                         }
                     }
                     .tint(.primary)
+
+                    NavigationLink {
+                        AcknowledgmentsView()
+                    } label: {
+                        Label("Acknowledgments", systemImage: "heart.text.square")
+                    }
                 }
             }
             .navigationTitle("Settings")
@@ -123,23 +88,80 @@ struct SettingsView: View {
                 }
             }
             .sheet(isPresented: $showFolderPicker) {
-                DocumentPicker { pickerURL in
-                    // The picker's URL carries a transient security scope that
-                    // must be claimed and turned into a bookmark synchronously
-                    // here; the rescan can then run as a Task.
-                    _ = pickerURL.startAccessingSecurityScopedResource()
-                    PersistenceManager.shared.saveFolderBookmark(pickerURL)
-                    pickerURL.stopAccessingSecurityScopedResource()
-                    Task {
-                        await library.adoptSavedFolder()
-                    }
-                }
+                DocumentPicker { library.importSongs(from: $0) }
             }
             .onChange(of: crashReportingEnabled) { _, newValue in
                 crashService.setEnabled(newValue)
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { crashService.refreshPendingCrash() }
+            }
+        }
+    }
+
+    private var syncSection: some View {
+        Section {
+            NavigationLink {
+                SyncView()
+            } label: {
+                LabeledContent {
+                    Text(syncStatus)
+                } label: {
+                    Label("Sync", systemImage: sync.warnings.isEmpty ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
+                }
+            }
+        } header: {
+            Text("Sync")
+        } footer: {
+            if sync.phase == .off {
+                Text("Your library is only on this device and isn't in its backups. Turn on sync, or keep the files you imported.")
+            }
+        }
+    }
+
+    private var syncStatus: String {
+        switch sync.phase {
+        case .off: "Off"
+        case .catchingUp: "Catching up"
+        case .on: sync.problem == nil ? "On" : "Not syncing"
+        case .removed: "Removed"
+        }
+    }
+
+    private var importSection: some View {
+        Section("Import") {
+            Button {
+                showFolderPicker = true
+            } label: {
+                Label("Import from Folder", systemImage: "folder")
+            }
+            .tint(.primary)
+            .disabled(library.isImporting || library.status != .ready)
+
+            if let folder = library.musicFolder {
+                Button {
+                    Task { await library.importAgain() }
+                } label: {
+                    Label("Import New Songs from “\(folder.lastPathComponent)”", systemImage: "arrow.clockwise")
+                }
+                .disabled(library.isImporting || library.status != .ready)
+            }
+
+            if library.isImporting {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let progress = library.importProgress, progress.total > 0 {
+                        ProgressView(value: Double(progress.completed), total: Double(progress.total))
+                    }
+                    Text(ImportText.progress(library.importProgress))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Button("Stop Importing", role: .destructive) { library.cancelImport() }
+            } else if let summary = library.importSummary {
+                Text(ImportText.summary(summary))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }

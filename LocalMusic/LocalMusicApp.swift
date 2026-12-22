@@ -1,9 +1,11 @@
 import SwiftUI
+import SyncKit
 
 @main
 struct LocalMusicApp: App {
     @State private var player = AudioPlayerManager()
     @State private var library = LibraryStore()
+    @State private var sync = SyncStore()
     @State private var selectedTab = 0
 
     @Environment(\.scenePhase) private var scenePhase
@@ -17,7 +19,7 @@ struct LocalMusicApp: App {
     var body: some Scene {
         WindowGroup {
             TabView(selection: $selectedTab) {
-                LibraryView()
+                LibraryView { await open(startingOver: $0) }
                     .miniPlayer { selectedTab = 1 }
                     .tabItem {
                         Label("Library", systemImage: "music.note.list")
@@ -39,28 +41,44 @@ struct LocalMusicApp: App {
             }
             .environment(player)
             .environment(library)
+            .environment(sync)
             .onChange(of: library.tracks) { _, _ in
-                player.refreshTrackMetadata { library.track(forURL: $0) }
+                player.refreshTrackMetadata { library.track($0) }
             }
             .task {
-                await library.bootstrap()
-                if let url = library.folderURL {
-                    player.startAccessingFolder(url)
-                }
-            }
-            .onChange(of: library.folderURL) { _, newValue in
-                if let url = newValue {
-                    Log.ui.info("Folder URL changed: \(url.lastPathComponent)")
-                    player.startAccessingFolder(url)
-                }
+                LibraryFolder.removeOldFiles()
+                await open()
             }
             .onChange(of: scenePhase) { _, phase in
                 Log.ui.debug("Scene phase: \(String(describing: phase))")
-                if phase == .active {
-                    Task { await library.checkForExternalChanges() }
+                if phase == .active, library.status != .ready {
+                    // The Keychain may have been locked before.
+                    Task { await open() }
+                } else {
+                    sync.setActive(phase == .active)
                 }
             }
+            .errorAlert(Binding(get: { library.errorMessage }, set: { library.errorMessage = $0 }))
         }
+    }
+
+    /// - Parameter startingOver: delete this device's copy of the library
+    ///   first. The person confirmed it.
+    private func open(startingOver: Bool = false) async {
+        let store = sync.store, name = UIDevice.current.name
+        let kind = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        await library.open {
+            let folder = try LibraryFolder.url()
+            if startingOver { try LibraryFolder.remove() }
+            return MusicVault(engine: try SyncEngine(
+                app: MusicVault.app, folder: folder, store: store,
+                secrets: KeychainSecretStore(), deviceName: name, deviceKind: kind
+            ))
+        }
+        guard let engine = library.vault?.engine else { return }
+        player.use(engine, artwork: library.artwork)
+        await sync.start(library)
+        sync.setActive(scenePhase == .active)
     }
 }
 

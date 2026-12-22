@@ -1,13 +1,16 @@
 import SwiftUI
+import SyncKit
 import UIKit
 
 struct NowPlayingView: View {
     @Environment(AudioPlayerManager.self) private var player
+    @Environment(LibraryStore.self) private var library
+    @Environment(\.displayScale) private var displayScale
     @State private var showLyrics = false
     @State private var lyrics: TrackLyrics?
-    @State private var lyricsTrackID: UUID?
+    @State private var lyricsTrackID: EntityID?
     @State private var artworkColor: UIColor = .systemGray
-    @State private var artworkColorTrackID: UUID?
+    @State private var artworkColorTrackID: EntityID?
     @State private var isSeeking = false
     @State private var seekTarget = 0.0
 
@@ -187,7 +190,10 @@ struct NowPlayingView: View {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                             .font(.system(size: 44))
                             .contentTransition(.symbolEffect(.replace))
+                            .opacity(player.isDownloading ? 0 : 1)
+                            .overlay { if player.isDownloading { ProgressView() } }
                     }
+                    .disabled(player.isDownloading)
 
                     Button { player.next() } label: {
                         Image(systemName: "forward.end.fill")
@@ -237,8 +243,7 @@ struct NowPlayingView: View {
     @ViewBuilder
     private func artworkView(track: Track, size: CGFloat) -> some View {
         ArtworkView(
-            trackURL: track.url,
-            hasArtwork: track.hasArtwork,
+            artwork: track.artwork,
             pointSize: size,
             fullResolution: true,
             placeholderIcon: "music.note"
@@ -293,7 +298,7 @@ struct NowPlayingView: View {
             lyrics = nil
             lyricsTrackID = track.id
             if track.hasLyrics {
-                let loaded = await LyricsCache.load(for: track.url)
+                let loaded = await library.lyrics(for: track)
                 if lyricsTrackID == track.id {
                     lyrics = loaded
                 }
@@ -303,20 +308,17 @@ struct NowPlayingView: View {
         // Dominant color — compute once per track and cache.
         if artworkColorTrackID != track.id {
             artworkColorTrackID = track.id
-            if track.hasArtwork,
-               let cached = ArtworkColorCache.color(for: track.url) {
+            if let reference = track.artwork,
+               let cached = ArtworkColorCache.color(for: reference) {
                 artworkColor = cached
-            } else if track.hasArtwork {
-                let scale = UIScreen.main.scale
-                let image = await ArtworkCache.thumbnail(for: track.url,
-                                                          pointSize: 80,
-                                                          scale: scale)
+            } else if let reference = track.artwork {
+                let image = await library.artwork?.image(reference, pixels: 80 * displayScale)
                 // CIAreaAverage is 50–150 ms; hop off the main actor.
                 let color = await Task.detached {
                     image?.dominantColor
                 }.value
                 if let color {
-                    ArtworkColorCache.set(color, for: track.url)
+                    ArtworkColorCache.set(color, for: reference)
                     if artworkColorTrackID == track.id {
                         artworkColor = color
                     }
@@ -386,7 +388,7 @@ struct SyncedLyricsView: View {
 
 // MARK: - Dominant Color Cache
 
-/// Caches the result of `UIImage.dominantColor` per track URL so we don't
+/// Caches the result of `UIImage.dominantColor` per picture so we don't
 /// re-run the (50–150 ms) CIAreaAverage filter on every Now Playing render.
 enum ArtworkColorCache {
     /// `nonisolated(unsafe)` because `NSCache` is internally thread-safe but
@@ -397,12 +399,12 @@ enum ArtworkColorCache {
         return cache
     }()
 
-    static func color(for trackURL: URL) -> UIColor? {
-        storage.object(forKey: ArtworkCache.key(for: trackURL) as NSString)
+    static func color(for artwork: BlobReference) -> UIColor? {
+        storage.object(forKey: artwork.description as NSString)
     }
 
-    static func set(_ color: UIColor, for trackURL: URL) {
-        storage.setObject(color, forKey: ArtworkCache.key(for: trackURL) as NSString)
+    static func set(_ color: UIColor, for artwork: BlobReference) {
+        storage.setObject(color, forKey: artwork.description as NSString)
     }
 }
 

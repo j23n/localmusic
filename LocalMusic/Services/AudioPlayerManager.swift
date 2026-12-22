@@ -1,7 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import Observation
-import UIKit
+import SyncKit
 
 @Observable
 @MainActor
@@ -27,15 +27,25 @@ final class AudioPlayerManager {
     }
     var currentQueue: [Track] = []
     var currentIndex: Int = 0
+    /// Whether the current track is still being fetched from the sync folder.
+    private(set) var isDownloading = false
 
     // MARK: - Private
+
+    /// Where the audio comes from. Both are set once the library is open.
+    @ObservationIgnored private var engine: SyncEngine?
+    @ObservationIgnored private var artwork: ArtworkCache?
+    /// Kept while its asset is in use, because the asset doesn't.
+    @ObservationIgnored private var assetLoader: SongAssetLoader?
+    @ObservationIgnored nonisolated(unsafe) private var downloadTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var prefetchTask: Task<Void, Never>?
 
     /// Pure state machine for queue/shuffle/repeat. We mirror the relevant
     /// fields onto the observed properties above after each mutation so the
     /// existing view code keeps observing the same surface.
     @ObservationIgnored private var queue = PlaybackQueue()
 
-    /// AVFoundation/UIKit handles read-and-cleared from `deinit`, which
+    /// AVFoundation handles read-and-cleared from `deinit`, which
     /// Swift 6 treats as nonisolated even when the enclosing class is
     /// `@MainActor`. They're only ever written from MainActor methods, but
     /// the deinit is the one place we need to reach them off-actor; the
@@ -47,7 +57,9 @@ final class AudioPlayerManager {
     @ObservationIgnored nonisolated(unsafe) private var statusObserver: NSKeyValueObservation?
     @ObservationIgnored nonisolated(unsafe) private var interruptionTask: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var routeChangeTask: Task<Void, Never>?
-    @ObservationIgnored nonisolated(unsafe) private var activeSecurityScopedURL: URL?
+
+    /// Large enough for the lock screen, and small enough to load quickly.
+    private static let nowPlayingArtworkPixels: CGFloat = 768
 
     /// Remembered across an audio-session interruption so we can resume
     /// only when the system says we should and we were actually playing.
@@ -90,7 +102,8 @@ final class AudioPlayerManager {
         interruptionTask?.cancel()
         routeChangeTask?.cancel()
         statusObserver?.invalidate()
-        activeSecurityScopedURL?.stopAccessingSecurityScopedResource()
+        downloadTask?.cancel()
+        prefetchTask?.cancel()
     }
 
     // MARK: - Audio Session
@@ -215,22 +228,12 @@ final class AudioPlayerManager {
         }
     }
 
-    // MARK: - Folder Access
+    // MARK: - Library
 
-    /// Begin security-scoped access for a URL and keep it open
-    /// until a new folder is opened or the manager is deallocated.
-    func startAccessingFolder(_ url: URL) {
-        stopAccessingCurrentFolder()
-        // Return value is intentionally ignored: `false` can mean access is
-        // already cached via a sandbox extension, so files may still be
-        // readable. We only need to call stopAccessing to balance the count.
-        _ = url.startAccessingSecurityScopedResource()
-        activeSecurityScopedURL = url
-    }
-
-    private func stopAccessingCurrentFolder() {
-        activeSecurityScopedURL?.stopAccessingSecurityScopedResource()
-        activeSecurityScopedURL = nil
+    /// Plays songs from `engine` from now on.
+    func use(_ engine: SyncEngine, artwork: ArtworkCache?) {
+        self.engine = engine
+        self.artwork = artwork
     }
 
     // MARK: - Playback Control
@@ -253,7 +256,8 @@ final class AudioPlayerManager {
 
     /// Resume playback. Idempotent: never pauses.
     func play() {
-        guard let player else { return }
+        // Without an item it's still downloading, and plays once it's here.
+        guard let player, player.currentItem != nil else { return }
         activateAudioSession()
         player.play()
         isPlaying = true
@@ -317,10 +321,10 @@ final class AudioPlayerManager {
         }
     }
 
-    /// Remap the playing queue (and current track) after a library rescan
+    /// Remap the playing queue (and current track) after the library changed
     /// so displayed metadata matches the store. Index and shuffle order
-    /// are preserved; lookup is by standardized URL.
-    func refreshTrackMetadata(using lookup: (URL) -> Track?) {
+    /// are preserved.
+    func refreshTrackMetadata(using lookup: (EntityID) -> Track?) {
         queue.refreshTrackMetadata(using: lookup)
         currentQueue = queue.currentQueue
         currentIndex = queue.currentIndex
@@ -414,20 +418,64 @@ final class AudioPlayerManager {
         }
         statusObserver?.invalidate()
         statusObserver = nil
+        downloadTask?.cancel()
+        prefetchTask?.cancel()
 
+        currentTrack = track
+        duration = track.duration
+        currentTime = 0
+        isDownloading = false
+
+        guard let engine else {
+            Log.player.error("Can't play before the library is open")
+            return
+        }
+        if engine.isOnDevice(track.audio) {
+            start(track, from: engine)
+            return
+        }
+
+        player?.replaceCurrentItem(with: nil)
+        isPlaying = false
+        isDownloading = true
+        updateNowPlayingInfo()
+        downloadTask = Task { [weak self] in
+            do {
+                try await engine.download(track.audio)
+                guard !Task.isCancelled, let self else { return }
+                self.isDownloading = false
+                self.start(track, from: engine)
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                Log.player.error("Couldn't download \(track.title): \(error)")
+                self.isDownloading = false
+                self.handleLoadFailure()
+            }
+        }
+    }
+
+    /// Fetches the next song ahead of time, so that there's no gap and the
+    /// app isn't suspended between two songs in the background.
+    private func prefetchNext(from engine: SyncEngine) {
+        guard let next = queue.currentQueue[safe: queue.currentIndex + 1], !engine.isOnDevice(next.audio) else { return }
+        prefetchTask = Task { try? await engine.download(next.audio) }
+    }
+
+    private func start(_ track: Track, from engine: SyncEngine) {
+        let loader = SongAssetLoader(engine: engine, track: track)
+        guard let asset = loader.asset() else {
+            handleLoadFailure()
+            return
+        }
         activateAudioSession()
 
-        let item = AVPlayerItem(url: track.url)
-
+        let item = AVPlayerItem(asset: asset)
         if player == nil {
             player = AVPlayer(playerItem: item)
         } else {
             player?.replaceCurrentItem(with: item)
         }
-
-        currentTrack = track
-        duration = track.duration
-        currentTime = 0
+        assetLoader = loader
 
         // Wait for the item to be ready before playing.
         //
@@ -469,6 +517,8 @@ final class AudioPlayerManager {
         ) { [weak self] _ in
             Task { @MainActor in self?.handleTrackDidPlayToEnd() }
         }
+
+        prefetchNext(from: engine)
     }
 
     private func addTimeObserver() {
@@ -514,31 +564,24 @@ final class AudioPlayerManager {
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
         ]
 
-        if let image = ArtworkCache.cachedFullImage(for: track.url)
-            ?? ArtworkCache.cachedThumbnail(for: track.url) {
-            let artwork = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
-            info[MPMediaItemPropertyArtwork] = artwork
+        guard let reference = track.artwork, let artwork else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            return
         }
-
+        let pixels = Self.nowPlayingArtworkPixels
+        if let image = artwork.cached(reference, pixels: pixels) {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            return
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-
-        if track.hasArtwork
-            && ArtworkCache.cachedFullImage(for: track.url) == nil
-            && ArtworkCache.cachedThumbnail(for: track.url) == nil {
-            let url = track.url
-            let scale = UIScreen.main.scale
-            Task { [weak self] in
-                guard let image = await ArtworkCache.thumbnail(for: url, pointSize: 256, scale: scale)
-                else { return }
-                await MainActor.run {
-                    guard let self,
-                          self.currentTrack?.url == url,
-                          var info = MPNowPlayingInfoCenter.default().nowPlayingInfo
-                    else { return }
-                    info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
-                    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-                }
-            }
+        Task { [weak self] in
+            guard let image = await artwork.image(reference, pixels: pixels),
+                  let self, self.currentTrack?.id == track.id,
+                  var info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+            else { return }
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }
     }
 

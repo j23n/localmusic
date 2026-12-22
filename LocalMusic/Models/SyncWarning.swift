@@ -1,0 +1,57 @@
+import Foundation
+import SyncKit
+
+/// Something about sync that the person has to know or decide.
+enum SyncWarning: Hashable, Identifiable, Sendable {
+    /// Another device changed the recovery code, so a saved one is void.
+    case recoveryCodeChanged
+    /// The vault's devices removed each other, or changed the recovery code
+    /// at once.
+    case disputed
+    /// Someone removed this device, but the device that did was removed too.
+    /// No edits go out until the person decides.
+    case held(device: String)
+    /// Another device has to add this one again.
+    case leftOut
+    /// Another device set up a second vault at the same time.
+    case otherVault(wins: Bool)
+    /// A device that hasn't synced for a long time.
+    case quiet(device: String)
+    /// Objects in the sync folder that stay damaged.
+    case damaged(count: Int)
+    /// A device whose changes don't arrive.
+    case behind(device: String)
+
+    var id: Self { self }
+
+    /// How long trouble lasts before it's worth a warning. Until then the
+    /// sync folder may just be slow.
+    static let damagedAfter: TimeInterval = 3600
+    static let behindAfter: TimeInterval = 2 * 86400
+
+    /// - Parameter since: when each of the report's `rejected` objects and
+    ///   `behind` devices first showed up (``updated(_:with:now:)``).
+    static func all(in report: SyncReport, recoveryCodeChanged: Bool, since: [String: Date], now: Date) -> [SyncWarning] {
+        func lasted(_ time: TimeInterval) -> (String) -> Bool {
+            { now.timeIntervalSince(since[$0] ?? now) >= time }
+        }
+        var result: [SyncWarning] = []
+        if recoveryCodeChanged { result.append(.recoveryCodeChanged) }
+        if report.isKeyringDisputed { result.append(.disputed) }
+        result += report.heldFor.sorted().map { .held(device: $0) }
+        if report.isLeftOut { result.append(.leftOut) }
+        if let other = report.otherVault { result.append(.otherVault(wins: other.wins)) }
+        result += report.quietDevices.sorted().map { .quiet(device: $0) }
+        let damaged = report.rejected.filter(lasted(damagedAfter)).count
+        if damaged > 0 { result.append(.damaged(count: damaged)) }
+        result += report.behind.union(report.waitingFor).filter(lasted(behindAfter)).sorted().map { .behind(device: $0) }
+        return result
+    }
+
+    /// `since` after another report: what's new starts now, and what's over
+    /// is gone.
+    static func updated(_ since: [String: Date], with report: SyncReport, now: Date) -> [String: Date] {
+        let trouble = report.rejected.union(report.behind).union(report.waitingFor)
+        return Dictionary(uniqueKeysWithValues: trouble.map { ($0, since[$0] ?? now) })
+    }
+}
