@@ -110,6 +110,7 @@ struct SettingsView: View {
                     Label("Sync", systemImage: sync.warnings.isEmpty ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
                 }
             }
+            .accessibilityIdentifier("sync")
         } header: {
             Text("Sync")
         } footer: {

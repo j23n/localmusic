@@ -73,6 +73,9 @@ struct LocalMusicApp: App {
     ///   first. The person confirmed it.
     private func open(startingOver: Bool = false) async {
         guard !Self.isTesting else { return }
+        #if DEBUG
+        let startingOver = startingOver || UITest.startsOver
+        #endif
         let store = sync.store, name = UIDevice.current.name
         let kind = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         let isOpen = await library.open {
@@ -87,9 +90,27 @@ struct LocalMusicApp: App {
         player.use(engine, artwork: library.artwork)
         await sync.start(library)
         sync.setActive(isActive)
+        #if DEBUG
+        if let folder = UITest.syncFolder { sync.pickFolder(folder) }
+        if let folder = UITest.musicFolder { library.importSongs(from: folder) }
+        #endif
     }
 }
 
+#if DEBUG
+/// What LocalMusicUITests asks for in the environment. UI tests can't use the
+/// system's folder picker.
+private enum UITest {
+    /// Whether to delete what earlier tests left on the simulator.
+    static let startsOver = ProcessInfo.processInfo.environment["UITEST_STARTS_OVER"] != nil
+    static let musicFolder = folder("UITEST_MUSIC_FOLDER")
+    static let syncFolder = folder("UITEST_SYNC_FOLDER")
+
+    private static func folder(_ name: String) -> URL? {
+        ProcessInfo.processInfo.environment[name].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+}
+#endif
 
 // MARK: - Mini Player Modifier
 

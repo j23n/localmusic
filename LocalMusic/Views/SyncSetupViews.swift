@@ -18,6 +18,7 @@ struct StartSyncView: View {
             Section {
                 WorkButton("Turn On Sync", isWorking: setup.isWorking) { Task { await setup.start() } }
                     .disabled(!setup.canStart)
+                    .accessibilityIdentifier("startSync")
             }
         }
         .sheetTitle("Turn On Sync", isWorking: setup.isWorking) { dismiss() }

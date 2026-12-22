@@ -1,6 +1,6 @@
 # Tests
 
-Unit and integration tests for LocalMusic. Run via:
+Tests for LocalMusic. `LocalMusicTests` holds the unit and integration tests, `LocalMusicUITests` one test that uses the real app: it imports a folder, plays a song, turns on sync and opens the app again. Run both via:
 
 ```sh
 xcodegen
@@ -9,18 +9,19 @@ xcodebuild test \
   -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-CI runs the suite on every PR via `.github/workflows/test.yml`.
+CI runs them on every PR via `.github/workflows/test.yml`, and keeps the screenshots of the UI test.
 
-Tests use [Swift Testing](https://developer.apple.com/xcode/swift-testing/)
+Unit tests use [Swift Testing](https://developer.apple.com/xcode/swift-testing/)
 (`@Test`, `#expect`, `#require`). XCTest assertions and `XCTestCase`
-subclasses are not used.
+subclasses are only for the UI test, which Swift Testing can't do.
 
 ## Layout
 
 | File | Coverage |
 |---|---|
 | `Fixtures.swift` | Shared `Track` builders for in-memory tests |
-| `VaultFixtures.swift` | `TestFolder` (vaults for several devices that share a sync folder), secrets in memory, pairing, a WAV generator |
+| `VaultFixtures.swift` | `TestFolder` (vaults for several devices that share a sync folder), secrets in memory, pairing |
+| `WAV.swift` | makes playable audio files, also for the UI test |
 | `MusicVaultTests.swift` | songs, artwork, lyrics and playlists in SyncKit; merging between two devices |
 | `PlaylistTests.swift` | positions of playlist entries |
 | `LibraryStoreTests.swift` | search, sort, sectioning, opening, edits and that they're saved |
@@ -41,7 +42,7 @@ subclasses are not used.
 These keep the production code testable. Don't remove without a replacement.
 
 - `PlaybackQueue` (`LocalMusic/Services/PlaybackQueue.swift`) — pure value-type state machine. `AudioPlayerManager` delegates to it and applies a returned `Action`.
-- `LibraryStore.open(_:)` takes a closure that makes the vault. Tests give one with secrets in memory: an unsigned test host can't use the Keychain.
+- `LibraryStore.open(_:)` takes a closure that makes the vault. Tests give one with secrets in memory, so that they never touch the real library.
 - `SyncStore.init(access:bookmark:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject local file access and a private `UserDefaults` suite.
 - `JoinSetup` and `OfferSetup` take the interval at which they look for the other device.
 - `ArtworkCache.init(data:)` — tests give the image data.
@@ -50,7 +51,8 @@ These keep the production code testable. Don't remove without a replacement.
 
 ## Not covered
 
-- `KeychainSecretStore`, and a folder that is really in iCloud Drive. Both need a signed app on a device.
-- The views. `UIDocumentPickerViewController` can't be driven from XCUITest, so UI tests need a debug-only launch argument that points to a folder in the test bundle.
+- A folder that is really in iCloud Drive, and the Keychain of a real device.
+- Two devices with the real app. `SyncStoreTests` and `SyncSetupTests` do it without the views.
+- The system's folder picker, which XCUITest can't drive. In debug builds, `LocalMusicApp` takes folders from the environment instead (`UITest`).
 - Import of tagged MP3/M4A files. The importer's tests use plain WAV files, which have no tags.
 - `LibraryStore.scheduleApply` waits 250 ms before it searches, which makes search tests slow. An injectable interval would help.

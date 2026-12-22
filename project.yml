@@ -87,12 +87,27 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/LocalMusic.app/LocalMusic
 
+  LocalMusicUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - LocalMusicUITests
+      - LocalMusicTests/WAV.swift
+    dependencies:
+      - target: LocalMusic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   LocalMusic:
     build:
       targets:
         LocalMusic: all
         LocalMusicTests: [test]
+        LocalMusicUITests: [test]
     test:
       targets:
         - LocalMusicTests
+        - LocalMusicUITests

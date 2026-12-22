@@ -55,6 +55,7 @@ struct LibraryView: View {
                                 }
                             }
                     }
+                    .accessibilityLabel("Settings")
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -95,6 +96,7 @@ struct LibraryView: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
         }
+        .accessibilityLabel("Sort")
     }
 
     private var onboardingView: some View {
