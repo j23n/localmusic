@@ -45,10 +45,8 @@ enum SharedSong {
 
     static func removeAll() { try? FileManager.default.removeItem(at: folder) }
 
-    /// The title, without what a file name can't have.
+    /// The song's title with its extension.
     static func fileName(for track: Track) -> String {
-        let title = track.title.components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.controlCharacters)).joined(separator: "-")
-        let name = title.trimmingCharacters(in: CharacterSet(charactersIn: ".").union(.whitespaces)).prefix(100)
-        return (name.isEmpty ? "Song" : String(name)) + (track.fileExtension.isEmpty ? "" : "." + track.fileExtension)
+        FileName.component(track.title, or: "Song") + (track.fileExtension.isEmpty ? "" : "." + track.fileExtension)
     }
 }
