@@ -3,9 +3,9 @@ import Foundation
 /// Remembers a folder the person picked, as a security-scoped bookmark.
 struct FolderBookmark {
     /// The folder with music that songs were last imported from.
-    static let music = FolderBookmark(key: "folderBookmark")
+    static var music: FolderBookmark { FolderBookmark(key: "folderBookmark") }
     /// The folder that SyncKit's objects go to.
-    static let sync = FolderBookmark(key: "syncFolderBookmark")
+    static var sync: FolderBookmark { FolderBookmark(key: "syncFolderBookmark") }
 
     let key: String
     private let defaults: UserDefaults
