@@ -7,6 +7,9 @@ struct LocalMusicApp: App {
     @State private var library = LibraryStore()
     @State private var sync = SyncStore()
     @State private var selectedTab = 0
+    /// The scene phase as state, because `open` needs its current value after
+    /// it has waited.
+    @State private var isActive = false
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -49,8 +52,9 @@ struct LocalMusicApp: App {
                 LibraryFolder.removeOldFiles()
                 await open()
             }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase, initial: true) { _, phase in
                 Log.ui.debug("Scene phase: \(String(describing: phase))")
+                isActive = phase == .active
                 if phase == .active, library.status != .ready {
                     // The Keychain may have been locked before.
                     Task { await open() }
@@ -62,12 +66,16 @@ struct LocalMusicApp: App {
         }
     }
 
+    /// Unit tests run inside the app, and must not open the real library.
+    private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     /// - Parameter startingOver: delete this device's copy of the library
     ///   first. The person confirmed it.
     private func open(startingOver: Bool = false) async {
+        guard !Self.isTesting else { return }
         let store = sync.store, name = UIDevice.current.name
         let kind = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
-        await library.open {
+        let isOpen = await library.open {
             let folder = try LibraryFolder.url()
             if startingOver { try LibraryFolder.remove() }
             return MusicVault(engine: try SyncEngine(
@@ -75,12 +83,13 @@ struct LocalMusicApp: App {
                 secrets: KeychainSecretStore(), deviceName: name, deviceKind: kind
             ))
         }
-        guard let engine = library.vault?.engine else { return }
+        guard isOpen, let engine = library.vault?.engine else { return }
         player.use(engine, artwork: library.artwork)
         await sync.start(library)
-        sync.setActive(scenePhase == .active)
+        sync.setActive(isActive)
     }
 }
+
 
 // MARK: - Mini Player Modifier
 

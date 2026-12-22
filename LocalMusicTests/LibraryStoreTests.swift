@@ -177,6 +177,22 @@ struct LibraryStoreTests {
         #expect(store.status == .ready)
     }
 
+    @Test func open_twiceAtOnceMakesOneVault() async throws {
+        let folder = try TestFolder(), store = LibraryStore(), count = Protected(0)
+        let open: @MainActor () async -> Bool = {
+            await store.open {
+                count.withLock { $0 += 1 }
+                return try folder.vault()
+            }
+        }
+        async let first = open()
+        async let second = open()
+        let opened = await [first, second]
+        #expect(opened.filter { $0 }.count == 1)
+        #expect(count.withLock { $0 } == 1)
+        #expect(store.status == .ready)
+    }
+
     // MARK: - Playlists
 
     @Test func createPlaylist_emptyNameReturnsNil() async throws {

@@ -81,6 +81,7 @@ final class LibraryStore {
     // MARK: - Internal Indexes
 
     @ObservationIgnored private(set) var vault: MusicVault?
+    @ObservationIgnored private var isOpening = false
     /// Called after an edit was saved, to sync it.
     @ObservationIgnored var onEdit: (@MainActor () -> Void)?
     @ObservationIgnored private var tracksByID: [EntityID: Track] = [:]
@@ -144,8 +145,15 @@ final class LibraryStore {
 
     /// Opens the library, off the main thread. When that fails, `status` says
     /// so, and calling this again tries again.
-    func open(_ makeVault: @escaping @Sendable () throws -> MusicVault) async {
-        guard vault == nil else { return }
+    ///
+    /// - Returns: whether this call opened it. Two engines on one folder would
+    ///   get in each other's way, so a call does nothing while another one is
+    ///   opening it, or once it's open.
+    @discardableResult
+    func open(_ makeVault: @escaping @Sendable () throws -> MusicVault) async -> Bool {
+        guard vault == nil, !isOpening else { return false }
+        isOpening = true
+        defer { isOpening = false }
         status = .opening
         do {
             let vault = try await Task.detached(priority: .userInitiated) { try makeVault() }.value
@@ -154,10 +162,12 @@ final class LibraryStore {
             try await reload()
             status = .ready
             Log.library.info("Opened the library: \(tracks.count) songs, \(playlists.count) playlists")
+            return true
         } catch {
             vault = nil
             Log.library.error("Couldn't open the library: \(error)")
             status = .failed(SyncMessage.text(for: error), isUnreadable: error as? SyncError == .unreadableCopy)
+            return false
         }
     }
 
