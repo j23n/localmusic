@@ -1,6 +1,6 @@
 # LocalMusic
 
-iOS music player for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through a folder the user picks. Dependencies: SyncKit, and automerge-swift, which it brings.
+Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through a folder the user picks. Dependencies: SyncKit, and automerge-swift, which it brings.
 
 ## Build
 
@@ -9,13 +9,14 @@ Project is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) from
 ```
 xcodegen generate   # regenerate LocalMusic.xcodeproj
 xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusic -destination 'generic/platform=iOS' build
+xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusicMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-Requires Xcode 26+, targets iOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run via `xcodebuild test`; CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
+Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/`, which run on both platforms, and `LocalMusicMacTests/`. They run via `xcodebuild test`; CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
 
 ## Architecture
 
-Single-target SwiftUI app with three tabs: Library, Now Playing, Playlists. State lives in `@Observable` stores injected via `@Environment(_:)`.
+Two SwiftUI apps, both called LocalMusic. `LocalMusic/` is the iOS app, with three tabs: Library, Now Playing, Playlists. `LocalMusicMac/` is the Mac app, with one window; its target also compiles the iOS app's `Models/`, `Services/` and `Components/`. State lives in `@Observable` stores injected via `@Environment(_:)`.
 
 ```
 LocalMusic/
@@ -28,7 +29,15 @@ LocalMusic/
   Views/                      # LibraryView, NowPlayingView, PlaylistsView,
                               # PlaylistDetailView, MiniPlayerView,
                               # SettingsView, SyncView, SyncSetupViews
-  Components/                 # ArtworkView, DocumentPicker
+  Components/                 # views and texts for both apps; DocumentPicker is iOS only
+LocalMusicMac/
+  LocalMusicMacApp.swift      # @main; windows and Settings
+  AppModel.swift              # opens the library; what windows and menus share
+  AppCommands.swift           # menus
+  MacText.swift               # texts that depend on numbers, and the sync status
+  Views/                      # MainWindow, SidebarView, LibraryPage, PlaylistPage,
+                              # SongTable (cells, menu), NowPlayingPage, PlayerBar,
+                              # WelcomeView, SettingsWindow, SyncSettings, SyncSheets
 ```
 
 The library:
@@ -37,6 +46,7 @@ The library:
 - `Services/LibraryStore.swift` — `@Observable @MainActor`; the slim `Track` array, debounced filter/sort pipeline, playlists, import. An edit shows at once and is saved right after, in order
 - `Services/FolderImporter.swift` — copies a folder's songs and playlists into the vault, skipping what's there
 - `Services/MetadataLoader.swift` — folder walk, ID3/iTunes metadata and lyrics, playlist (m3u/pls) parsing. Reads only
+- `Services/LibraryExporter.swift` — writes songs and playlists to a folder as ordinary files
 - `Services/ArtworkCache.swift` — decoded artwork, in memory only
 - `Services/LibraryFolder.swift` — where SyncKit's folder is; readable copies for the share sheet
 
@@ -64,4 +74,5 @@ Sync:
 - `CoordinatedFolderAccess.listFiles` throws when the sync folder can't be reached. It must never return an empty list then
 - `KeychainSecretStore.read` returns `nil` only when a secret isn't there. Otherwise this device gives up its place in the vault
 - SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
-- Services other than `ArtworkCache` don't import UIKit
+- `Models/`, `Services/` and `Components/` compile for iOS and macOS. Only `AudioPlayerManager` imports UIKit or AppKit, for the picture it gives the system
+- `LocalMusicMacTests/WindowTests.swift` opens the Mac app's windows. CI keeps pictures of them in the `mac-screenshots` artifact: look at them after changing a view
