@@ -58,7 +58,7 @@ struct ScreenTests {
         try? await Task.sleep(for: .seconds(1.5))
     }
 
-    /// Asks test.yml for a picture of the simulator's screen, with a file in
+    /// Asks tools/with-pictures.sh for a picture of the simulator's screen, with a file in
     /// the folder that the environment names in `SCREENSHOTS`.
     private func screenshot(_ name: String, isTurned: Bool) async throws -> Bool {
         guard let folder = ProcessInfo.processInfo.environment["SCREENSHOTS"] else { return false }

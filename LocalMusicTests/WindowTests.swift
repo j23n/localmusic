@@ -39,8 +39,8 @@ struct WindowTests {
         guard let folder = ProcessInfo.processInfo.environment["SCREENSHOTS"] else { return }
         let file = URL(fileURLWithPath: folder).appendingPathComponent(name + ".png")
         let picture = window.attachedSheet ?? window
-        // test.yml takes the picture, because this app may not. Elsewhere, draw
-        // the window instead. That leaves out what is made of glass.
+        // tools/with-pictures.sh takes the picture, because this app may not.
+        // Without it, draw the window instead. That leaves out what is made of glass.
         let request = file.deletingPathExtension().appendingPathExtension("window")
         try Data(String(picture.windowNumber).utf8).write(to: request, options: .atomic)
         for _ in 0..<50 where FileManager.default.fileExists(atPath: request.path) {
