@@ -144,7 +144,7 @@ struct SyncView: View {
                     Text(Self.lastSeen(device))
                 }
             }
-            ActionRow("New device", "With the code that it shows.", button: "Add a Device", asksMore: true) { sheet = .addDevice }
+            ActionRow("New device", "Shows a code to type on the new device.", button: "Add a Device", asksMore: true) { sheet = .addDevice }
                 .disabled(sync.phase != .on)
         }
     }
