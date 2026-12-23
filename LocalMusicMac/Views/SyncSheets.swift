@@ -291,7 +291,25 @@ private struct SetupSheet<Content: View, Actions: View>: View {
 /// The sync folder in a box of its own.
 private struct FolderBox: View {
     var body: some View {
-        GroupBox { SyncFolderRow().padding(6) }
+        GroupBox { SyncFolderRow().labeledContentStyle(BoxedRow()).padding(6) }
+    }
+}
+
+/// Looks like a row of a form, which only a form does by itself.
+private struct BoxedRow: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Group(subviews: configuration.label) { texts in
+                    texts.first
+                    ForEach(texts.dropFirst()) { $0.font(.subheadline).foregroundStyle(.secondary) }
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.middle)
+            Spacer()
+            configuration.content
+        }
     }
 }
 
@@ -301,12 +319,20 @@ private struct CodeBox: View {
     let groups: [String]
     var text: String?
 
+    private var rows: [ArraySlice<String>] {
+        let width = groups.count > 5 ? 4 : 5
+        return stride(from: 0, to: groups.count, by: width).map { groups[$0..<min($0 + width, groups.count)] }
+    }
+
     var body: some View {
         GroupBox {
             HStack {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 64))], spacing: 10) {
-                    ForEach(Array(groups.enumerated()), id: \.offset) { _, group in Text(group) }
+                Grid(horizontalSpacing: 20, verticalSpacing: 10) {
+                    ForEach(rows, id: \.startIndex) { row in
+                        GridRow { ForEach(row.indices, id: \.self) { Text(row[$0]) } }
+                    }
                 }
+                .frame(maxWidth: .infinity)
                 .font(.title3.monospaced())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(groups.map { $0.map(String.init).joined(separator: " ") }.joined(separator: ", "))
