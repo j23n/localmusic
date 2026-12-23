@@ -1,6 +1,6 @@
 # LocalMusic
 
-Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through a folder the user picks. Dependencies: SyncKit, and automerge-swift, which it brings.
+Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through iCloud or a folder the user picks. Dependencies: SyncKit, and automerge-swift, which it brings.
 
 ## Build
 
@@ -58,7 +58,8 @@ Sync:
 
 - `Services/SyncStore.swift` — `@Observable @MainActor`; when to sync, uploads and downloads, devices, warnings
 - `Services/SyncSetup.swift` — the steps to turn on sync, pair, recover and change the code, without views
-- `Services/SyncFolderStore.swift`, `CoordinatedFolderAccess.swift`, `FolderBookmark.swift` — the sync folder, file coordination, and the security-scoped bookmarks of both folders
+- `Services/SyncPlaceStore.swift`, `CloudAccess.swift` — where SyncKit's objects go: iCloud, or a picked folder; whether this build is signed for iCloud
+- `Services/CoordinatedFolderAccess.swift`, `FolderBookmark.swift` — the sync folder, file coordination, and the security-scoped bookmarks of both folders
 - `Services/KeychainSecretStore.swift` — SyncKit's keys
 - `Services/SyncMessage.swift` — what the app says for each error
 
@@ -70,6 +71,7 @@ Sync:
 - A playlist's entries are a map from an ID to a song and a position. Change only the positions of what moved, so edits on two devices merge
 - **Nothing readable on the disk**, except the copy for the share sheet and artwork on its way into SyncKit, both in the temporary folder
 - `CoordinatedFolderAccess.listFiles` throws when the sync folder can't be reached. It must never return an empty list then
+- Make the iCloud store only with `CloudAccess.store()`. CloudKit stops an app that isn't signed for it, as tests and CI builds aren't
 - `KeychainSecretStore.read` returns `nil` only when a secret isn't there. Otherwise this device gives up its place in the vault
 - SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
 - **Everything compiles for iOS and macOS.** Put what differs into `Components/Platform.swift` or `FormParts.swift`, and keep `#if os` out of the screens where you can

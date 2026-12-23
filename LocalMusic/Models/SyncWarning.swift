@@ -3,6 +3,12 @@ import SyncKit
 
 /// Something about sync that the person has to know or decide.
 enum SyncWarning: Hashable, Identifiable, Sendable {
+    /// The person deleted the app's data in iCloud's settings. Nothing goes up
+    /// until they decide.
+    case cloudCleared
+    /// Someone else signed in to iCloud. Nothing syncs until the person
+    /// decides, or the old account is back.
+    case cloudAccountChanged
     /// Another device changed the recovery code, so a saved one is void.
     case recoveryCodeChanged
     /// The vault's devices removed each other, or changed the recovery code
@@ -17,7 +23,11 @@ enum SyncWarning: Hashable, Identifiable, Sendable {
     case otherVault(wins: Bool)
     /// A device that hasn't synced for a long time.
     case quiet(device: String)
-    /// Objects in the sync folder that stay damaged.
+    /// Another device wrote something that this version can't read.
+    case needsNewerApp
+    /// Playlists that devices made too big together.
+    case tooLarge(count: Int)
+    /// Synced objects that stay damaged.
     case damaged(count: Int)
     /// A device whose changes don't arrive.
     case behind(device: String)
@@ -32,8 +42,17 @@ enum SyncWarning: Hashable, Identifiable, Sendable {
         }
     }
 
+    /// What to ask when a sync throws `error`, if it's about iCloud.
+    init?(cloudChange error: any Error) {
+        switch error {
+        case is CloudDataCleared: self = .cloudCleared
+        case is CloudAccountChanged: self = .cloudAccountChanged
+        default: return nil
+        }
+    }
+
     /// How long trouble lasts before it's worth a warning. Until then the
-    /// sync folder may just be slow.
+    /// place it syncs through may just be slow.
     static let damagedAfter: TimeInterval = 3600
     static let behindAfter: TimeInterval = 2 * 86400
 
@@ -49,6 +68,8 @@ enum SyncWarning: Hashable, Identifiable, Sendable {
         result += report.heldFor.sorted().map { .held(device: $0) }
         if report.isLeftOut { result.append(.leftOut) }
         if let other = report.otherVault { result.append(.otherVault(wins: other.wins)) }
+        if report.needsNewerApp { result.append(.needsNewerApp) }
+        if !report.tooLarge.isEmpty { result.append(.tooLarge(count: report.tooLarge.count)) }
         result += report.quietDevices.sorted().map { .quiet(device: $0) }
         let damaged = report.rejected.filter(lasted(damagedAfter)).count
         if damaged > 0 { result.append(.damaged(count: damaged)) }

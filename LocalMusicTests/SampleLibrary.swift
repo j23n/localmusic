@@ -33,7 +33,8 @@ struct SampleLibrary {
     let player = AudioPlayerManager()
     let sync: SyncStore
 
-    init(_ folder: TestFolder, deviceName: String) async throws {
+    /// - Parameter cloud: what stands in for iCloud, if this build can use it.
+    init(_ folder: TestFolder, deviceName: String, cloud: MemoryCloud? = nil) async throws {
         let vault = try folder.vault(deviceName), shared = SharedArtwork()
         var ids: [EntityID] = []
         for song in Self.songs {
@@ -46,8 +47,8 @@ struct SampleLibrary {
             _ = try await vault.addSong(id, fileAt: file, metadata: metadata, artwork: shared)
             ids.append(id)
         }
-        let defaults = try #require(UserDefaults(suiteName: "SampleLibrary"))
-        sync = SyncStore(bookmark: FolderBookmark(key: "none", userDefaults: defaults), defaults: defaults)
+        let defaults = try #require(UserDefaults(suiteName: cloud == nil ? "SampleLibrary" : "SampleLibrary iCloud"))
+        sync = SyncStore(cloud: cloud, bookmark: FolderBookmark(key: "none", userDefaults: defaults), defaults: defaults)
         await library.open { vault }
         library.sortOption = .title
         player.use(vault.engine, artwork: library.artwork)

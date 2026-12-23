@@ -149,6 +149,17 @@ struct WindowTests {
         try await show(SettingsView(), app, "settings-about", size: size)
     }
 
+    @Test func iCloud() async throws {
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac", cloud: MemoryCloud())
+        let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
+        let size = CGSize(width: 560, height: 620), engine = try #require(app.sync.engine)
+        try await show(SettingsView(), app, "settings-icloud-off", size: size)
+        try await showSheet(StartSyncView(engine: engine), app, "sheet-start-icloud")
+        try await engine.start(savedCode: RecoveryCode())
+        await app.sync.refresh()
+        try await show(SettingsView(), app, "settings-icloud", size: size)
+    }
+
     @Test func sheets() async throws {
         let folder = try TestFolder(), app = try await app(folder)
         let engine = try #require(app.sync.engine)

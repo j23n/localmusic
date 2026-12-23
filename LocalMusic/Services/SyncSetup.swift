@@ -131,7 +131,7 @@ final class JoinSetup {
                     return
                 }
             } catch ObjectStoreError.unavailable(let reason) {
-                Log.sync.warning("Pairing waits for the sync folder: \(reason)")
+                Log.sync.warning("Pairing waits: \(reason)")
             } catch {
                 if !Task.isCancelled { fail(error) }
                 return
@@ -187,7 +187,7 @@ final class OfferSetup {
                     return
                 }
             } catch ObjectStoreError.unavailable(let reason) {
-                Log.sync.warning("Pairing waits for the sync folder: \(reason)")
+                Log.sync.warning("Pairing waits: \(reason)")
             } catch {
                 guard !Task.isCancelled else { return }
                 begin()
@@ -238,7 +238,7 @@ final class RecoverSetup {
     /// As in `JoinSetup`.
     var keepsLibrary = true
     let hasLibrary: Bool
-    /// The sync folder lacks some of what the devices wrote. Ask whether to
+    /// Some of what the devices wrote is missing. Ask whether to
     /// go on without it, with `recover(acceptingLosses: true)`.
     var isIncomplete = false
     private(set) var isWorking = false

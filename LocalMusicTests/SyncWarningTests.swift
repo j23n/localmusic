@@ -19,6 +19,12 @@ struct SyncWarningTests {
         #expect(warnings == [.recoveryCodeChanged, .disputed, .held(device: "a"), .held(device: "b"), .leftOut])
     }
 
+    @Test func whatOnlyThePersonCanFix_showsAtOnce() throws {
+        var report = SyncReport()
+        report.tooLarge = [try #require(EntityID.random(kind: "playlist"))]
+        #expect(SyncWarning.all(in: report, recoveryCodeChanged: false, since: [:], now: now) == [.tooLarge(count: 1)])
+    }
+
     @Test func trouble_showsOnlyWhenItLasts() {
         var report = SyncReport()
         report.rejected = ["log/a/1/x"]

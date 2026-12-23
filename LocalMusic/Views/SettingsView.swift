@@ -163,7 +163,7 @@ private struct LibrarySettings: View {
                 Text("When off, songs from other devices download when you play them.")
             }
             if !sync.keepsAllSongs, sync.phase == .on {
-                ActionRow("Downloaded songs", "Songs that aren't safe in the sync folder yet stay on \(Device.this).", button: "Remove Downloads") {
+                ActionRow("Downloaded songs", "Songs that haven't synced yet stay on \(Device.this).", button: "Remove Downloads") {
                     isRemovingDownloads = true
                     Task {
                         await sync.removeDownloads(of: library.tracks)

@@ -41,7 +41,7 @@ final class AudioPlayerManager {
     #endif
     var currentQueue: [Track] = []
     var currentIndex: Int = 0
-    /// Whether the current track is still being fetched from the sync folder.
+    /// Whether the current track is still being downloaded.
     private(set) var isDownloading = false
 
     // MARK: - Private

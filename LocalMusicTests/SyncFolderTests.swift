@@ -7,7 +7,7 @@ import Testing
 struct SyncFolderTests {
 
     @Test func store_createsReadsListsAndDeletes() async throws {
-        let folder = try TestFolder(), store = SyncFolderStore(), access = CoordinatedFolderAccess()
+        let folder = try TestFolder(), store = SyncPlaceStore(), access = CoordinatedFolderAccess()
         store.use(folder.url, access: access)
         #expect(try await store.list("log/") == [])
 
@@ -22,7 +22,7 @@ struct SyncFolderTests {
 
         try await store.delete("log/a/1")
         try await store.delete("log/a/1")
-        let objects = folder.url.appendingPathComponent(SyncFolderStore.subfolder)
+        let objects = folder.url.appendingPathComponent(SyncPlaceStore.subfolder)
         #expect(!FileManager.default.fileExists(atPath: objects.appendingPathComponent("log/a").path))
         #expect(FileManager.default.fileExists(atPath: objects.path))
         #expect(try await store.list("log/") == ["log/b/1"])
@@ -30,7 +30,7 @@ struct SyncFolderTests {
 
     /// An unreachable folder must not look like an empty one.
     @Test func store_throwsWhenTheFolderIsGone() async throws {
-        let folder = try TestFolder(), store = SyncFolderStore()
+        let folder = try TestFolder(), store = SyncPlaceStore()
         store.use(folder.url.appendingPathComponent("gone"), access: CoordinatedFolderAccess())
         await #expect(throws: ObjectStoreError.self) { try await store.list("log/") }
         store.use(nil, access: CoordinatedFolderAccess())
@@ -60,10 +60,10 @@ struct SyncFolderTests {
     }
 
     @Test func store_canBePickedItself() async throws {
-        let folder = try TestFolder(), store = SyncFolderStore()
+        let folder = try TestFolder(), store = SyncPlaceStore()
         store.use(folder.url, access: CoordinatedFolderAccess())
         try await store.create("log/a/1", Data("one".utf8))
-        store.use(folder.url.appendingPathComponent(SyncFolderStore.subfolder), access: CoordinatedFolderAccess())
+        store.use(folder.url.appendingPathComponent(SyncPlaceStore.subfolder), access: CoordinatedFolderAccess())
         #expect(try await store.list("log/") == ["log/a/1"])
     }
 

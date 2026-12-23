@@ -29,7 +29,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | File | Coverage |
 |---|---|
 | `Fixtures.swift` | Shared `Track` builders for in-memory tests |
-| `VaultFixtures.swift` | `TestFolder` (vaults for several devices that share a sync folder), secrets in memory, pairing |
+| `VaultFixtures.swift` | `TestFolder` (vaults for several devices that share a sync folder), secrets and iCloud in memory, pairing |
 | `SampleLibrary.swift` | songs with artwork and lyrics, and playlists, for pictures of the app |
 | `ScreenTests.swift` | the screens on iPhone and iPad, in pictures |
 | `WindowTests.swift` | the windows on a Mac, wide and narrow, in pictures; the first import |
@@ -40,7 +40,8 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `LibraryStoreTests.swift` | search, sort, sectioning, opening, edits and that they're saved |
 | `FolderImporterTests.swift` | importing real audio files and playlists, and importing again |
 | `MetadataLoaderTests.swift` | SYLT (UTF-8/Latin-1/UTF-16BE), m3u/pls parsing, path resolution, folder walk |
-| `SyncStoreTests.swift` | sync, downloads and evicting, removed devices, warnings |
+| `SyncStoreTests.swift` | sync, downloads and evicting, removed devices, warnings; iCloud or a folder |
+| `CloudAccessTests.swift` | whether a build is signed for iCloud |
 | `SyncSetupTests.swift` | turning on sync, pairing, recovery, changing the code |
 | `SyncFolderTests.swift` | the sync folder with file coordination, bookmarks, names of shared files |
 | `SyncWarningTests.swift` | which trouble is worth a warning, and when |
@@ -59,7 +60,7 @@ These keep the production code testable. Don't remove without a replacement.
 
 - `PlaybackQueue` (`LocalMusic/Services/PlaybackQueue.swift`) — pure value-type state machine. `AudioPlayerManager` delegates to it and applies a returned `Action`.
 - `LibraryStore.open(_:)` takes a closure that makes the vault. Tests give one with secrets in memory, so that they never touch the real library.
-- `SyncStore.init(access:bookmark:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject local file access and a private `UserDefaults` suite.
+- `SyncStore.init(cloud:access:bookmark:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject a store in place of iCloud, local file access and a private `UserDefaults` suite.
 - `JoinSetup` and `OfferSetup` take the interval at which they look for the other device.
 - `ArtworkCache.init(data:)` — tests give the image data.
 - `LibraryStore._testSeedTracks` / `_testWaitForApply` / `_testWaitForEdits` — `#if DEBUG` only.
@@ -67,7 +68,7 @@ These keep the production code testable. Don't remove without a replacement.
 
 ## Not covered
 
-- A folder that is really in iCloud Drive, and the Keychain of a real device.
+- iCloud with a real account, a folder that is really in iCloud Drive, and the Keychain of a real device.
 - Two devices with the real app. `SyncStoreTests` and `SyncSetupTests` do it without the views.
 - The system's folder picker, which XCUITest can't drive. In debug builds, `LocalMusicApp` takes folders from the environment instead (`UITest`).
 - Import of tagged MP3/M4A files. The importer's tests use plain WAV files, which have no tags.
