@@ -10,7 +10,7 @@ struct LocalMusicMacApp: App {
     var body: some Scene {
         Window("LocalMusic", id: "main") {
             MainWindow()
-                .frame(minWidth: 760, minHeight: 480)
+                .frame(minWidth: 880, minHeight: 480)
                 .environment(app)
                 .environment(app.library)
                 .environment(app.player)

@@ -19,13 +19,13 @@ struct LibraryPage: View {
             TableColumn("Title", value: \.title) { track in
                 TitleCell(track: track) { play(track, in: tracks) }
             }
-            .width(min: 180, ideal: 340)
+            .width(min: 180, ideal: 220)
             TableColumn("Artist", value: \.artist) { TextCell(text: $0.artist, track: $0) }
-                .width(min: 90, ideal: 190)
+                .width(min: 90, ideal: 140)
             TableColumn("Album", value: \.album) { TextCell(text: $0.album, track: $0, isSecondary: true) }
-                .width(min: 90, ideal: 200)
+                .width(min: 90, ideal: 140)
             TableColumn("Time", value: \.duration) { TimeCell(track: $0) }
-                .width(min: 80, ideal: 90, max: 120)
+                .width(min: 80, ideal: 80, max: 120)
                 .alignment(.trailing)
         } rows: {
             ForEach(tracks) { track in

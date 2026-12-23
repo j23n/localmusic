@@ -113,7 +113,7 @@ struct WindowTests {
         app.player.currentTrack = app.library.displayTracks[3]
         try await show(MainWindow(), app, "library", size: Self.large)
         try await show(MainWindow(), app, "library-dark", size: Self.large, isDark: true)
-        try await show(MainWindow(), app, "library-small", size: CGSize(width: 760, height: 480))
+        try await show(MainWindow(), app, "library-small", size: CGSize(width: 880, height: 480))
     }
 
     @Test func playlist() async throws {
