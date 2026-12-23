@@ -22,26 +22,9 @@ struct NowPlayingView: View {
                         await loadAuxiliary(for: track)
                     }
             } else {
-                VStack(spacing: 16) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 20)
-                            .fill(Color.accentColor.opacity(0.12))
-                            .frame(width: 100, height: 100)
-                        Image(systemName: "play.circle")
-                            .font(.system(size: 40))
-                            .foregroundColor(Color.accentColor)
-                    }
-                    Text("Nothing Playing")
-                        .font(.title2)
-                        .fontWeight(.medium)
-                    Text("Select a track from the Library to start playing.")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 40)
-                }
-                .navigationTitle("Now Playing")
-                .inlineTitle()
+                NothingPlayingView()
+                    .navigationTitle("Now Playing")
+                    .inlineTitle()
             }
         }
     }

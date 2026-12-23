@@ -201,11 +201,11 @@ private struct PlaylistPlayAllButton: View {
             .padding(.vertical, 10)
             .background(Color.accentColor, in: Capsule())
             .frame(maxWidth: 400)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
         .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 8, trailing: 20))
     }
 }
 
