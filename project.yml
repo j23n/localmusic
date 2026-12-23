@@ -43,7 +43,13 @@ targets:
         CURRENT_PROJECT_VERSION: 1
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
+        # Not for the simulator: its builds aren't signed for iCloud, and
+        # `CloudAccess` then leaves it out.
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": LocalMusic/LocalMusic-iOS.entitlements
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": LocalMusic/LocalMusic.entitlements
+        # A Mac's sandbox looks for CloudKit in the app's main executable. A
+        # debug library would hold it instead.
+        "ENABLE_DEBUG_DYLIB[sdk=macosx*]": NO
         DEVELOPMENT_TEAM: HN22UT76EY
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         "LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]": "$(inherited) @executable_path/Frameworks"

@@ -40,6 +40,12 @@ open LocalMusic.xcodeproj
 
 Then pick a Mac, an iPhone or an iPad next to the `LocalMusic` scheme, and run.
 
+### Sync through iCloud
+
+A build syncs through iCloud when a team signs it whose App ID `com.j23n.localmusic.app` has iCloud with CloudKit and the container `iCloud.com.j23n.localmusic.app`. Builds for the simulator, and unsigned ones, only offer a folder.
+
+Xcode's own builds use the container's Development environment, and TestFlight and the App Store use Production. The two don't share anything. Production needs the record types first: turn on sync in a build from Xcode, wait until a song has gone up, and choose **Deploy Schema Changes** in the [CloudKit Console](https://icloud.developer.apple.com).
+
 ## Setup
 
 1. Choose **Import a Folder** and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. Its library isn't part of the device's backups, so keep the originals until sync is on.
