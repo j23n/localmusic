@@ -3,60 +3,104 @@ import SyncKit
 
 @main
 struct LocalMusicApp: App {
-    @State private var player = AudioPlayerManager()
-    @State private var library = LibraryStore()
-    @State private var sync = SyncStore()
-    /// The scene phase as state, because `open` needs its current value after
-    /// it has waited.
-    @State private var isActive = false
-
+    @State private var stores: AppStores
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    /// For the window, the menus and the settings. On an iPad, each window has
+    /// one of its own.
+    @State private var app: AppModel
+    #else
     @Environment(\.scenePhase) private var scenePhase
+    #endif
 
     init() {
         Log.ui.info("App launched")
-        let enabled = UserDefaults.standard.bool(forKey: "crashReportingEnabled")
-        CrashDiagnosticsService.shared.setEnabled(enabled)
+        CrashDiagnosticsService.shared.setEnabled(UserDefaults.standard.bool(forKey: "crashReportingEnabled"))
+        let stores = AppStores()
+        _stores = State(initialValue: stores)
+        #if os(macOS)
+        _app = State(initialValue: AppModel(player: stores.player, library: stores.library, sync: stores.sync))
+        #endif
     }
 
     var body: some Scene {
-        WindowGroup {
-            AppWindow(app: AppModel(player: player, library: library, sync: sync)) { await open(startingOver: $0) }
-            .environment(player)
-            .environment(library)
-            .environment(sync)
-            .onChange(of: library.tracks) { _, _ in
-                player.refreshTrackMetadata { library.track($0) }
-            }
-            .task {
-                LibraryFolder.removeOldFiles()
-                await open()
-            }
-            .onChange(of: scenePhase, initial: true) { _, phase in
-                Log.ui.debug("Scene phase: \(String(describing: phase))")
-                isActive = phase == .active
-                if phase == .active, library.status != .ready {
-                    // The Keychain may have been locked before.
-                    Task { await open() }
-                } else {
-                    sync.setActive(phase == .active)
-                }
-            }
-            .errorAlert(Binding(get: { library.errorMessage }, set: { library.errorMessage = $0 }))
+        #if os(macOS)
+        Window("LocalMusic", id: "main") {
+            window(app)
+                .frame(minWidth: 380, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
         }
+        .defaultSize(width: 1100, height: 720)
+        .commands { AppCommands(app: app) }
+
+        Settings {
+            SettingsView()
+                .stores(of: app)
+        }
+        #else
+        WindowGroup {
+            window(AppModel(player: stores.player, library: stores.library, sync: stores.sync))
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    Log.ui.debug("Scene phase: \(String(describing: phase))")
+                    stores.setActive(phase == .active)
+                }
+        }
+        #endif
     }
+
+    private func window(_ app: AppModel) -> some View {
+        AppWindow(app: app) { await stores.open(startingOver: $0) }
+            .environment(stores.library)
+            .environment(stores.player)
+            .environment(stores.sync)
+            .onChange(of: stores.library.tracks) { _, _ in
+                stores.player.refreshTrackMetadata { stores.library.track($0) }
+            }
+            .task { await stores.open() }
+    }
+}
+
+/// What all windows of the app share, and how the library opens.
+@MainActor
+final class AppStores {
+    let player = AudioPlayerManager()
+    let library = LibraryStore()
+    let sync = SyncStore()
+
+    #if os(macOS)
+    /// A Mac app syncs in the background too, because it keeps running there.
+    private var isActive = true
+    #else
+    /// As a value, because `open` needs the current one after it has waited.
+    private var isActive = false
+    #endif
 
     /// Unit tests run inside the app, and must not open the real library.
     private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+    func setActive(_ isActive: Bool) {
+        self.isActive = isActive
+        if isActive, library.status != .ready {
+            // The Keychain may have been locked before.
+            Task { await open() }
+        } else {
+            sync.setActive(isActive)
+        }
+    }
+
     /// - Parameter startingOver: delete this device's copy of the library
     ///   first. The person confirmed it.
-    private func open(startingOver: Bool = false) async {
-        guard !Self.isTesting else { return }
+    func open(startingOver: Bool = false) async {
+        guard library.vault == nil, !Self.isTesting else { return }
+        #if os(macOS)
+        SpaceBar.control(player)
+        SharedSong.removeAll()
+        #else
+        LibraryFolder.removeOldFiles()
+        #endif
         #if DEBUG
         let startingOver = startingOver || UITest.startsOver
         #endif
-        let store = sync.store, name = UIDevice.current.name
-        let kind = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let store = sync.store, name = Device.name, kind = Device.kind
         let isOpen = await library.open {
             let folder = try LibraryFolder.url()
             if startingOver { try LibraryFolder.remove() }
@@ -75,6 +119,13 @@ struct LocalMusicApp: App {
         #endif
     }
 }
+
+#if os(macOS)
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Music goes on playing when the window is closed.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+#endif
 
 #if DEBUG
 /// What LocalMusicUITests asks for in the environment. UI tests can't use the

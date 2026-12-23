@@ -31,7 +31,7 @@ struct SidebarView: View {
         #else
         .safeAreaBar(edge: .bottom, spacing: 0) { SyncStatusView() }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { SettingsButton { app.sheet = .settings } }
+            ToolbarItem(placement: .topBarTrailing) { SettingsButton() }
         }
         #endif
     }
@@ -90,9 +90,6 @@ private struct SyncStatusView: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryStore.self) private var library
     @Environment(SyncStore.self) private var sync
-    #if os(macOS)
-    @Environment(\.openSettings) private var openSettings
-    #endif
 
     private var status: SidebarStatus {
         SidebarStatus(.init(
@@ -116,14 +113,7 @@ private struct SyncStatusView: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 10) {
-                Button {
-                    #if os(macOS)
-                    app.settingsTab = .sync
-                    openSettings()
-                    #else
-                    app.sheet = .sync
-                    #endif
-                } label: {
+                SettingsOpener(part: .sync) {
                     HStack(spacing: 10) {
                         Image(systemName: symbol)
                             .font(.title3)

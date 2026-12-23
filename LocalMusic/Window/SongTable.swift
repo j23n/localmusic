@@ -174,25 +174,26 @@ struct SongMenu: View {
 
     var body: some View {
         if !tracks.isEmpty {
-            Button("Play", action: onPlay)
+            Button("Play", systemImage: "play", action: onPlay)
             Divider()
             if tracks.contains(where: { !library.isOnDevice($0) }) {
-                Button("Download") { app.download(tracks) }
+                Button("Download", systemImage: "icloud.and.arrow.down") { app.download(tracks) }
             }
             // Otherwise the next sync would fetch them again.
             if sync.phase == .on, !sync.keepsAllSongs, tracks.contains(where: library.isOnDevice) {
-                Button("Remove Download") { app.removeDownloads(of: tracks) }
+                Button("Remove Download", systemImage: "xmark.circle") { app.removeDownloads(of: tracks) }
             }
-            #if os(macOS)
-            Button(tracks.count == 1 ? "Export a Copy…" : "Export Copies…") { app.exportCopies(of: tracks) }
-                .disabled(app.exportProgress != nil)
-            #else
+            #if os(iOS)
             if tracks.count == 1, let track = tracks.first, library.isOnDevice(track) {
-                Button("Share Song") { Task { await library.share(track) } }
+                Button("Share Song", systemImage: "square.and.arrow.up") { Task { await library.share(track) } }
             }
             #endif
+            Button(tracks.count == 1 ? "Export a Copy…" : "Export Copies…", systemImage: "folder") {
+                app.pendingExport = AppModel.Export(tracks: tracks)
+            }
+            .disabled(app.exportProgress != nil)
             Divider()
-            Menu("Add to Playlist") {
+            Menu("Add to Playlist", systemImage: "text.badge.plus") {
                 Button("New Playlist…") { app.newPlaylistSongs = tracks.map(\.id) }
                 Divider()
                 ForEach(library.playlists) { playlist in
@@ -201,11 +202,11 @@ struct SongMenu: View {
             }
         }
         if let onRemove {
-            Button("Remove from Playlist", action: onRemove)
+            Button("Remove from Playlist", systemImage: "minus.circle", action: onRemove)
         }
         if !tracks.isEmpty {
             Divider()
-            Button("Delete from Library…", role: .destructive) { app.songsToDelete = tracks }
+            Button("Delete from Library…", systemImage: "trash", role: .destructive) { app.songsToDelete = tracks }
         }
     }
 }

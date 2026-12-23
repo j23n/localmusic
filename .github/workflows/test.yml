@@ -63,6 +63,13 @@ jobs:
             -resultBundlePath build/Tests.xcresult \
             CODE_SIGN_IDENTITY=- \
           | tee xcodebuild.log
+          xcodebuild test \
+            -project LocalMusic.xcodeproj \
+            -scheme LocalMusicUITests \
+            -destination "platform=iOS Simulator,name=${{ steps.pick.outputs.device_name }}" \
+            -resultBundlePath build/UITests.xcresult \
+            CODE_SIGN_IDENTITY=- \
+          | tee xcodebuild-ui.log
 
       # What looks or works differently there. The other tests don't depend on
       # the device.
@@ -89,10 +96,16 @@ jobs:
             -scheme LocalMusic \
             -destination "platform=iOS Simulator,name=${{ steps.pick.outputs.ipad_name }}" \
             -only-testing:LocalMusicTests/ScreenTests \
-            -only-testing:LocalMusicUITests \
             -resultBundlePath build/iPadTests.xcresult \
             CODE_SIGN_IDENTITY=- \
           | tee xcodebuild-ipad.log
+          xcodebuild test \
+            -project LocalMusic.xcodeproj \
+            -scheme LocalMusicUITests \
+            -destination "platform=iOS Simulator,name=${{ steps.pick.outputs.ipad_name }}" \
+            -resultBundlePath build/iPadUITests.xcresult \
+            CODE_SIGN_IDENTITY=- \
+          | tee xcodebuild-ipad-ui.log
 
       # The app's own messages, and what the system says about it.
       - name: Save the app's log
@@ -119,10 +132,14 @@ jobs:
         if: always()
         run: |
           mkdir -p build/screenshots
-          xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/screenshots/iphone
-          if [ -d build/iPadTests.xcresult ]; then
-            xcrun xcresulttool export attachments --path build/iPadTests.xcresult --output-path build/screenshots/ipad
-          fi
+          export_pictures() {
+            [ -d "build/$1.xcresult" ] || return 0
+            xcrun xcresulttool export attachments --path "build/$1.xcresult" --output-path "build/screenshots/$2"
+          }
+          export_pictures Tests iphone
+          export_pictures UITests iphone-ui
+          export_pictures iPadTests ipad
+          export_pictures iPadUITests ipad-ui
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -160,7 +177,7 @@ jobs:
           done &
           xcodebuild test \
             -project LocalMusic.xcodeproj \
-            -scheme LocalMusicMac \
+            -scheme LocalMusic \
             -destination "platform=macOS" \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY="" \

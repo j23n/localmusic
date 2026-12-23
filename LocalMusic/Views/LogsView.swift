@@ -1,5 +1,5 @@
+import CoreTransferable
 import SwiftUI
-import UIKit
 
 struct LogsView: View {
     @State private var filterLevel: LogStore.Entry.Level? = nil
@@ -33,15 +33,13 @@ struct LogsView: View {
     var body: some View {
         contentBody
             .navigationTitle("Logs")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $searchText,
-                        placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Filter by message or category")
+            .inlineTitle()
+            .searchable(text: $searchText, prompt: "Filter by message or category")
             .onAppear { isFollowing = true }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { filterMenu }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    filterMenu
 
-                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         isFollowing.toggle()
                     } label: {
@@ -50,17 +48,13 @@ struct LogsView: View {
                     .help(isFollowing ? "Auto-scrolling to latest" : "Scroll to latest paused")
 
                     Button {
-                        UIPasteboard.general.string = logStore.asText
+                        Clipboard.copy(logStore.asText)
                         showCopyAlert = true
                     } label: {
                         Image(systemName: "doc.on.doc")
                     }
 
-                    Button {
-                        presentShareSheet()
-                    } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
+                    ShareLink(item: LogFile(), preview: SharePreview("LocalMusic logs"))
                 }
             }
             .alert("Copied", isPresented: $showCopyAlert) {
@@ -186,47 +180,16 @@ struct LogsView: View {
             Image(systemName: "line.3.horizontal.decrease.circle")
         }
     }
-
-    private func presentShareSheet() {
-        let text = logStore.asText
-        let stamp = Date().formatted(.iso8601.year().month().day())
-        let fileName = "localmusic-logs-\(stamp).txt"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-        guard (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil else { return }
-        ShareSheet.present(items: [url])
-    }
 }
 
-/// Locates the topmost view controller and presents a `UIActivityViewController`,
-/// handling iPad popover anchoring.
-@MainActor
-enum ShareSheet {
-    static func present(items: [Any]) {
-        let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        // An iPad can show the app in more than one window.
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
-              let window = scene.keyWindow else { return }
-        var topVC = window.rootViewController
-        while let presented = topVC?.presentedViewController {
-            topVC = presented
-        }
-        vc.popoverPresentationController?.sourceView = window
-        vc.popoverPresentationController?.sourceRect = CGRect(
-            x: window.bounds.midX, y: window.safeAreaInsets.top, width: 0, height: 0
-        )
-        topVC?.present(vc, animated: true)
-    }
-}
-
-extension LibraryStore {
-    /// Shares a readable copy of a song.
-    func share(_ track: Track) async {
-        guard let engine = vault?.engine else { return }
-        do {
-            ShareSheet.present(items: [try await SharedSong.export(track, from: engine)])
-        } catch {
-            errorMessage = SyncMessage.text(for: error)
+/// The log as a file, written when the person shares it.
+private struct LogFile: Transferable {
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { _ in
+            let text = await MainActor.run { LogStore.shared.asText }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("localmusic-logs.txt")
+            try text.write(to: file, atomically: true, encoding: .utf8)
+            return SentTransferredFile(file)
         }
     }
 }

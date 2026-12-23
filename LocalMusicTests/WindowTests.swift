@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SwiftUI
 import SyncKit
@@ -66,7 +67,7 @@ struct WindowTests {
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: Self.large), styleMask: [.titled, .resizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentViewController = NSHostingController(rootView: MainWindow()
+        window.contentViewController = NSHostingController(rootView: AppWindow(app: app) { _ in }
             .environment(app).environment(app.library).environment(app.player).environment(app.sync))
         window.setContentSize(Self.large)
         window.makeKeyAndOrderFront(nil)
@@ -95,56 +96,67 @@ struct WindowTests {
     @Test func library() async throws {
         let folder = try TestFolder(), app = try await app(folder)
         app.player.currentTrack = app.library.displayTracks[3]
-        try await show(MainWindow(), app, "library", size: Self.large)
-        try await show(MainWindow(), app, "library-dark", size: Self.large, isDark: true)
-        try await show(MainWindow(), app, "library-small", size: CGSize(width: 880, height: 480))
+        try await show(AppWindow(app: app) { _ in }, app, "library", size: Self.large)
+        try await show(AppWindow(app: app) { _ in }, app, "library-dark", size: Self.large, isDark: true)
+        try await show(AppWindow(app: app) { _ in }, app, "library-small", size: CGSize(width: 780, height: 480))
+    }
+
+    /// A narrow window has tabs, as on an iPhone.
+    @Test func narrow() async throws {
+        let folder = try TestFolder(), app = try await app(folder), size = CGSize(width: 390, height: 720)
+        app.player.currentTrack = app.library.displayTracks[3]
+        try await show(AppWindow(app: app) { _ in }, app, "library-narrow", size: size)
+        app.page = .nowPlaying
+        try await show(AppWindow(app: app) { _ in }, app, "now-playing-narrow", size: size)
+        app.page = .playlist(try #require(app.library.playlists.first).id)
+        try await show(AppWindow(app: app) { _ in }, app, "playlist-narrow", size: size)
     }
 
     @Test func playlist() async throws {
         let folder = try TestFolder(), app = try await app(folder)
         app.page = .playlist(try #require(app.library.playlists.first).id)
-        try await show(MainWindow(), app, "playlist", size: Self.large)
+        try await show(AppWindow(app: app) { _ in }, app, "playlist", size: Self.large)
     }
 
     @Test func nowPlaying() async throws {
         let folder = try TestFolder(), app = try await app(folder)
         app.page = .nowPlaying
-        try await show(MainWindow(), app, "now-playing-empty", size: Self.large)
+        try await show(AppWindow(app: app) { _ in }, app, "now-playing-empty", size: Self.large)
         app.player.currentTrack = app.library.displayTracks[4]
         app.player.duration = 312
         app.player.currentTime = 32
-        try await show(MainWindow(), app, "now-playing", size: Self.large)
-        try await show(MainWindow(), app, "now-playing-dark", size: Self.large, isDark: true)
+        try await show(AppWindow(app: app) { _ in }, app, "now-playing", size: Self.large)
+        try await show(AppWindow(app: app) { _ in }, app, "now-playing-dark", size: Self.large, isDark: true)
     }
 
     @Test func welcome() async throws {
         let folder = try TestFolder(), vault = try folder.vault(), app = AppModel()
         await app.library.open { vault }
-        try await show(MainWindow(), app, "welcome", size: Self.large)
+        try await show(AppWindow(app: app) { _ in }, app, "welcome", size: Self.large)
     }
 
     @Test func settings() async throws {
         let folder = try TestFolder(), app = try await app(folder)
-        let size = CGSize(width: 560, height: 580)
-        try await show(SettingsWindow(), app, "settings-sync-off", size: size)
+        let size = CGSize(width: 560, height: 620)
+        try await show(SettingsView(), app, "settings-sync-off", size: size)
         let engine = try #require(app.sync.engine)
         try await engine.start(savedCode: RecoveryCode())
         await app.sync.refresh()
-        try await show(SettingsWindow(), app, "settings-sync", size: size)
+        try await show(SettingsView(), app, "settings-sync", size: size)
         app.settingsTab = .library
-        try await show(SettingsWindow(), app, "settings-library", size: size)
+        try await show(SettingsView(), app, "settings-library", size: size)
         app.settingsTab = .about
-        try await show(SettingsWindow(), app, "settings-about", size: size)
+        try await show(SettingsView(), app, "settings-about", size: size)
     }
 
     @Test func sheets() async throws {
         let folder = try TestFolder(), app = try await app(folder)
         let engine = try #require(app.sync.engine)
-        try await showSheet(StartSyncSheet(engine: engine), app, "sheet-start")
-        try await showSheet(JoinSheet(engine: engine, hasLibrary: true), app, "sheet-join")
+        try await showSheet(StartSyncView(engine: engine), app, "sheet-start")
+        try await showSheet(JoinSyncView(engine: engine, hasLibrary: true), app, "sheet-join")
         try await showSheet(AddTracksSheet(id: try #require(app.library.playlists.first).id), app, "sheet-add-tracks")
-        try await showSheet(NewPlaylistSheet(), app, "sheet-new-playlist")
         try await engine.start(savedCode: RecoveryCode())
-        try await showSheet(AddDeviceSheet(engine: engine), app, "sheet-add-device")
+        try await showSheet(AddDeviceView(engine: engine), app, "sheet-add-device")
     }
 }
+#endif

@@ -1,5 +1,9 @@
+import Foundation
 import Observation
 import SyncKit
+#if os(macOS)
+import AppKit
+#endif
 
 /// The stores, and what the parts of a window share: the page it shows, and
 /// what the person is asked. A Mac has one, and an iPad one for each window.
@@ -9,40 +13,57 @@ final class AppModel {
     enum Page: Hashable {
         case library
         case nowPlaying
+        /// The list of playlists. With a sidebar, that has them.
+        case playlists
         case playlist(EntityID)
     }
 
-    enum SettingsTab: Hashable {
-        case sync, library, about
+    /// A part of the settings. A Mac shows it as a tab of the settings'
+    /// window, and other devices open it in a sheet.
+    enum SettingsPart: String, Hashable, Identifiable {
+        case all, sync, library, about
+        var id: Self { self }
+    }
+
+    /// What to export, until the person has picked a folder for it.
+    struct Export: Sendable {
+        var tracks: [Track]
+        var playlists: [Playlist] = []
     }
 
     let player: AudioPlayerManager
     let library: LibraryStore
     let sync: SyncStore
 
-    var page: Page? = .library
-    /// The tab of the Mac app's settings.
-    var settingsTab = SettingsTab.sync
-    #if os(iOS)
-    enum Sheet: String, Identifiable {
-        case settings, sync
-        var id: Self { self }
+    var page: Page? = .library {
+        didSet {
+            switch page {
+            case .playlist(let id): openPlaylist = id
+            case .playlists: openPlaylist = nil
+            case .library, .nowPlaying, nil: break
+            }
+        }
     }
+    /// The playlist that the tab with the playlists comes back to.
+    private(set) var openPlaylist: EntityID?
 
-    /// What an iPad shows on top of the window.
-    var sheet: Sheet?
-    #endif
+    /// The tab of a Mac's settings.
+    var settingsTab = SettingsPart.sync
+    /// The settings on top of the window, except on a Mac.
+    var settingsSheet: SettingsPart?
 
     /// The songs a new playlist starts with, while the person names it.
     var newPlaylistSongs: [EntityID]?
     /// The songs the person is asked about before they're deleted.
     var songsToDelete: [Track] = []
     var isPickingImport = false
+    var pendingExport: Export?
+    /// Says where the exported songs are.
+    var exportSummary: String?
 
     private(set) var downloading: Set<EntityID> = []
-    /// Only the Mac app exports.
-    var exportProgress: LibraryExporter.Progress?
-    @ObservationIgnored var exportTask: Task<Void, Never>?
+    private(set) var exportProgress: LibraryExporter.Progress?
+    @ObservationIgnored private var exportTask: Task<Void, Never>?
 
     init(player: AudioPlayerManager = AudioPlayerManager(), library: LibraryStore = LibraryStore(), sync: SyncStore = SyncStore()) {
         (self.player, self.library, self.sync) = (player, library, sync)
@@ -54,6 +75,13 @@ final class AppModel {
             page = .playlist(playlist.id)
         }
         newPlaylistSongs = nil
+    }
+
+    /// Leaves a playlist that was deleted, here or on another device.
+    func leaveDeletedPlaylist(for page: Page) {
+        guard let id = openPlaylist, library.playlist(id) == nil else { return }
+        openPlaylist = nil
+        if self.page == .playlist(id) { self.page = page }
     }
 
     // MARK: - Songs
@@ -83,8 +111,43 @@ final class AppModel {
         let here = tracks.filter(library.isOnDevice)
         Task {
             if await sync.removeDownloads(of: here) < here.count {
-                library.errorMessage = "Some songs stay on \(WindowText.thisDevice) until they're safe in the sync folder and another device knows about them."
+                library.errorMessage = "Some songs stay on \(Device.this) until they're safe in the sync folder and another device knows about them."
             }
+        }
+    }
+
+    // MARK: - Exporting
+
+    /// Writes the pending export to the folder, as ordinary audio files.
+    func export(_ export: Export, to parent: URL) {
+        guard let engine = library.vault?.engine, exportTask == nil else { return }
+        exportProgress = LibraryExporter.Progress(completed: 0, total: export.tracks.count)
+        exportTask = Task {
+            let isAccessing = parent.startAccessingSecurityScopedResource()
+            do {
+                let exporter = LibraryExporter(engine: engine)
+                let summary = try await exporter.run(export.tracks, playlists: export.playlists, into: parent) { progress in
+                    Task { @MainActor in
+                        if self.exportProgress != nil { self.exportProgress = progress }
+                    }
+                }
+                if !summary.failed.isEmpty {
+                    library.errorMessage = ExportText.failed(summary.failed)
+                } else {
+                    #if os(macOS)
+                    NSWorkspace.shared.activateFileViewerSelecting([summary.folder])
+                    #else
+                    exportSummary = ExportText.summary(summary)
+                    #endif
+                }
+            } catch is CancellationError {
+                Log.library.info("Export cancelled")
+            } catch {
+                library.errorMessage = SyncMessage.text(for: error)
+            }
+            if isAccessing { parent.stopAccessingSecurityScopedResource() }
+            exportProgress = nil
+            exportTask = nil
         }
     }
 

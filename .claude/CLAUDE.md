@@ -9,37 +9,33 @@ Project is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) from
 ```
 xcodegen generate   # regenerate LocalMusic.xcodeproj
 xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusic -destination 'generic/platform=iOS' build
-xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusicMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusic -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/`, which run on both platforms, and `LocalMusicMacTests/`. They run via `xcodebuild test`; CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
+Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run on iOS and macOS. `LocalMusicUITests/` is only for iOS and has a scheme of its own. CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
 
 ## Architecture
 
-Two SwiftUI apps, both called LocalMusic. `LocalMusic/` is the iOS app, with three tabs on an iPhone: Library, Now Playing, Playlists. An iPad has the Mac app's window instead, and the tabs only when its window is narrow (`AppWindow`). `LocalMusicMac/` is the Mac app, with one window; its target also compiles the iOS app's `Models/`, `Services/`, `Components/` and `Window/`. State lives in `@Observable` stores injected via `@Environment(_:)`.
+One SwiftUI app, with one target for Mac, iPhone and iPad. `AppWindow` picks the layout by the window's size, never by the device: a sidebar, tables and a player bar from 780 points (`Window/LibraryWindow`), and three tabs below that and on an iPhone on its side (`Views/MainTabs`). State lives in `@Observable` stores injected via `@Environment(_:)`.
 
 ```
 LocalMusic/
-  LocalMusicApp.swift         # @main; opens the library
+  LocalMusicApp.swift         # @main; AppStores opens the library
+  AppCommands.swift           # a Mac's menus and space bar
   Logging.swift               # Log.<category> wrapping os.Logger
   Acknowledgments.txt         # licenses of the libraries
   Models/                     # Track, Playlist, SongMetadata, TrackLyrics,
                               # SyncWarning, RepeatMode, SyncedLyricLine
   Services/                   # see below
-  Window/                     # the window of the Mac and the iPad: AppModel (what its
-                              # views share), LibraryWindow, SidebarView, LibraryPage,
+  Window/                     # AppModel (what a window's views share), and the wide
+                              # layout: LibraryWindow, SidebarView, LibraryPage,
                               # PlaylistPage, SongTable (cells, menu), NowPlayingPage,
                               # PlayerBar, WindowText (texts that depend on numbers)
-  Views/                      # AppWindow, MainTabs, LibraryView, NowPlayingView, PlaylistsView,
-                              # PlaylistDetailView, MiniPlayerView,
-                              # SettingsView, SyncView, SyncSetupViews
-  Components/                 # views and texts for both apps; DocumentPicker is iOS only
-LocalMusicMac/
-  LocalMusicMacApp.swift      # @main; windows and Settings
-  AppModel+Mac.swift          # opens the library; export
-  AppCommands.swift           # menus
-  Views/                      # MainWindow, NewPlaylistSheet, AddTracksSheet, WelcomeView,
-                              # SettingsWindow, SyncSettings, SyncSheets
+  Views/                      # AppWindow, WelcomeView, SettingsView, SyncView, SyncSetupViews,
+                              # and the narrow layout: MainTabs, LibraryView, NowPlayingView,
+                              # PlaylistsView, PlaylistDetailView, MiniPlayerView
+  Components/                 # parts of both layouts; Platform (what differs between the
+                              # systems), FormParts, FolderPickers
 ```
 
 The library:
@@ -76,5 +72,6 @@ Sync:
 - `CoordinatedFolderAccess.listFiles` throws when the sync folder can't be reached. It must never return an empty list then
 - `KeychainSecretStore.read` returns `nil` only when a secret isn't there. Otherwise this device gives up its place in the vault
 - SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
-- `Models/`, `Services/`, `Components/` and `Window/` compile for iOS and macOS. Only `AudioPlayerManager` imports UIKit or AppKit, for the picture it gives the system
-- `LocalMusicMacTests/WindowTests.swift` opens the Mac app's windows. `LocalMusicTests/ScreenTests.swift` shows the screens on iPhone and iPad. CI keeps pictures of both in the `mac-screenshots` and `screenshots` artifacts: look at them after changing a view
+- **Everything compiles for iOS and macOS.** Put what differs into `Components/Platform.swift` or `FormParts.swift`, and keep `#if os` out of the screens where you can
+- A cell or menu of a `Table` gets the stores with `stores(of:)`. A Mac can make them without the page's environment, and then the app stops
+- `LocalMusicTests/WindowTests.swift` opens the windows on a Mac. `LocalMusicTests/ScreenTests.swift` shows the screens on iPhone and iPad. CI keeps pictures of both in the `mac-screenshots` and `screenshots` artifacts: look at them after changing a view

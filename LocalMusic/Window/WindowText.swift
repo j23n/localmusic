@@ -1,14 +1,9 @@
 import Foundation
 import SyncKit
 
-/// Texts with numbers, as the window with a sidebar shows them.
+/// Texts with numbers.
+@MainActor
 enum WindowText {
-    #if os(macOS)
-    static let thisDevice = "this Mac"
-    #else
-    static let thisDevice = "this iPad"
-    #endif
-
     static func count(_ number: Int, _ one: String) -> String {
         "\(number.formatted()) \(number == 1 ? one : one + "s")"
     }
@@ -16,7 +11,7 @@ enum WindowText {
     /// Such as `8 tracks, 2 not on this Mac`.
     static func playlistSummary(tracks: Int, elsewhere: Int, missing: Int) -> String {
         var parts = [count(tracks, "track")]
-        if elsewhere > 0 { parts.append("\(elsewhere) not on \(thisDevice)") }
+        if elsewhere > 0 { parts.append("\(elsewhere) not on \(Device.this)") }
         if missing > 0 { parts.append("\(missing) missing") }
         return parts.joined(separator: ", ")
     }
@@ -28,12 +23,19 @@ enum WindowText {
 
     static func deleteMessage(_ tracks: [Track], phase: SyncEngine.Phase, devices: Int) -> String {
         let them = tracks.count == 1 ? "It's" : "They're"
-        let place = phase == .off || devices < 2 ? thisDevice : "all \(devices) devices"
+        let place = phase == .off || devices < 2 ? Device.this : "all \(devices) devices"
         return "\(them) removed from \(place) and from every playlist. Files outside LocalMusic aren't touched."
     }
 }
 
+@MainActor
 enum ExportText {
+    static func summary(_ summary: LibraryExporter.Summary) -> String {
+        var parts = [WindowText.count(summary.songs, "song")]
+        if summary.playlists > 0 { parts.append(WindowText.count(summary.playlists, "playlist")) }
+        return "\(parts.joined(separator: " and ")) copied to “\(summary.folder.lastPathComponent)”."
+    }
+
     static func failed(_ titles: [String]) -> String {
         let shown = titles.prefix(5).map { "“\($0)”" }.joined(separator: ", ")
         let rest = titles.count > 5 ? " and \(titles.count - 5) more" : ""
@@ -68,6 +70,7 @@ struct SidebarStatus: Equatable {
     }
 
     /// What matters most right now.
+    @MainActor
     init(_ input: Input) {
         if input.isImporting {
             let progress = input.importProgress.map { "\($0.completed) of \(WindowText.count($0.total, "song"))" }
@@ -76,7 +79,7 @@ struct SidebarStatus: Equatable {
             self.init("Exporting", "\(progress.completed) of \(WindowText.count(progress.total, "song"))", .busy)
         } else {
             switch input.phase {
-            case .off: self.init("Only on \(WindowText.thisDevice)", "Sync is off", .off)
+            case .off: self.init("Only on \(Device.this)", "Sync is off", .off)
             case .removed: self.init("Sync has stopped", "Another device removed it", .trouble)
             case .catchingUp: self.init("Getting your library", "This can take a while", .busy)
             case .on:

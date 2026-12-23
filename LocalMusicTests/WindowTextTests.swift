@@ -2,16 +2,17 @@ import SyncKit
 import Testing
 @testable import LocalMusic
 
+@MainActor
 struct WindowTextTests {
 
     @Test func playlistSummary_namesOnlyWhatThereIs() {
         #expect(WindowText.playlistSummary(tracks: 1, elsewhere: 0, missing: 0) == "1 track")
-        #expect(WindowText.playlistSummary(tracks: 8, elsewhere: 2, missing: 1) == "8 tracks, 2 not on this Mac, 1 missing")
+        #expect(WindowText.playlistSummary(tracks: 8, elsewhere: 2, missing: 1) == "8 tracks, 2 not on \(Device.this), 1 missing")
     }
 
     @Test func deleteMessage_saysFromWhere() {
         let tracks = Fixtures.tracks(2)
-        #expect(WindowText.deleteMessage(tracks, phase: .off, devices: 0).contains("from this Mac and"))
+        #expect(WindowText.deleteMessage(tracks, phase: .off, devices: 0).contains("from \(Device.this) and"))
         #expect(WindowText.deleteMessage(tracks, phase: .on, devices: 3).contains("from all 3 devices and"))
         #expect(WindowText.deleteTitle(tracks) == "Delete 2 songs?")
         #expect(WindowText.deleteTitle([tracks[0]]) == "Delete “T0”?")
@@ -24,6 +25,7 @@ struct WindowTextTests {
     }
 }
 
+@MainActor
 struct SidebarStatusTests {
 
     private func status(_ change: (inout SidebarStatus.Input) -> Void) -> SidebarStatus {
@@ -35,7 +37,7 @@ struct SidebarStatusTests {
     }
 
     @Test func off() {
-        #expect(status { $0.phase = .off } == SidebarStatus("Only on this Mac", "Sync is off", .off))
+        #expect(status { $0.phase = .off } == SidebarStatus("Only on \(Device.this)", "Sync is off", .off))
     }
 
     @Test func synced() {

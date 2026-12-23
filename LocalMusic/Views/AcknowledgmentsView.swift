@@ -16,8 +16,6 @@ struct AcknowledgmentsView: View {
                 .padding()
         }
         .navigationTitle("Acknowledgments")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .inlineTitle()
     }
 }
