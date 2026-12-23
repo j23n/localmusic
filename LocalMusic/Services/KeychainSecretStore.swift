@@ -13,15 +13,32 @@ struct KeychainSecretStore: SecretStore {
         }
     }
 
-    private let service = "com.j23n.localmusic.synckit"
+    /// Only tests use another one.
+    var service = "com.j23n.localmusic.synckit"
+
+    #if os(macOS)
+    /// A Mac also has the older login keychain, which backups and a new Mac
+    /// get a copy of. Only a build that isn't signed by a team uses it,
+    /// because such a build may not use the other one.
+    private static let usesDataProtection: Bool = {
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        return SecTaskCopyValueForEntitlement(task, "keychain-access-groups" as CFString, nil) != nil
+    }()
+    #endif
 
     private func query(_ name: String) -> [CFString: Any] {
-        [
+        var query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
-            kSecAttrAccount: name,
-            kSecAttrSynchronizable: false
+            kSecAttrAccount: name
         ]
+        #if os(macOS)
+        // The login keychain doesn't know the attributes of the other one.
+        guard Self.usesDataProtection else { return query }
+        query[kSecUseDataProtectionKeychain] = true
+        #endif
+        query[kSecAttrSynchronizable] = false
+        return query
     }
 
     /// `nil` only when there is no such secret. SyncKit takes that as a sign
@@ -38,10 +55,10 @@ struct KeychainSecretStore: SecretStore {
     }
 
     func write(_ name: String, _ data: Data) throws {
-        let values: [CFString: Any] = [
-            kSecValueData: data,
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        ]
+        var values: [CFString: Any] = [kSecValueData: data]
+        if query(name)[kSecAttrSynchronizable] != nil {
+            values[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        }
         var status = SecItemUpdate(query(name) as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {
             status = SecItemAdd(query(name).merging(values) { $1 } as CFDictionary, nil)

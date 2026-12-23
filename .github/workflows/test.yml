@@ -5,11 +5,10 @@ on:
     branches:
       - main
   pull_request:
-    branches:
-      - main
 
 jobs:
   test:
+    name: iOS
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -63,3 +62,64 @@ jobs:
         with:
           name: screenshots
           path: build/screenshots
+
+  mac:
+    name: Mac
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen
+
+      - name: Run tests
+        env:
+          # The tests that open the app's windows save pictures of them here.
+          TEST_RUNNER_SCREENSHOTS: ${{ runner.temp }}/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RUNNER_SCREENSHOTS"
+          # The tests may not take pictures of the screen, but this shell may.
+          # They ask for one with a file that holds the number of a window.
+          while sleep 0.2; do
+            for request in "$TEST_RUNNER_SCREENSHOTS"/*.window; do
+              [ -e "$request" ] || continue
+              screencapture -x -o -l"$(cat "$request")" "${request%.window}.png" || true
+              rm "$request"
+            done
+          done &
+          xcodebuild test \
+            -project LocalMusic.xcodeproj \
+            -scheme LocalMusicMac \
+            -destination "platform=macOS" \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+          | tee xcodebuild.log
+
+      # Tests don't open the real library. This does, with the Keychain.
+      - name: Open the app
+        run: |
+          log stream --level info --predicate 'subsystem == "localmusic"' > app.log &
+          log=$!
+          sleep 2
+          build/Build/Products/Debug/LocalMusic.app/Contents/MacOS/LocalMusic &
+          app=$!
+          sleep 10
+          screencapture -x "$RUNNER_TEMP/screenshots/app.png" || true
+          cat app.log
+          kill "$app"
+          kill "$log"
+          grep "Opened the library" app.log
+
+      - name: Save the pictures of the windows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore

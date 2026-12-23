@@ -24,6 +24,14 @@ enum SyncWarning: Hashable, Identifiable, Sendable {
 
     var id: Self { self }
 
+    /// The ID of the device that it's about, if there is one.
+    var device: String? {
+        switch self {
+        case .held(let device), .quiet(let device), .behind(let device): device
+        default: nil
+        }
+    }
+
     /// How long trouble lasts before it's worth a warning. Until then the
     /// sync folder may just be slow.
     static let damagedAfter: TimeInterval = 3600
