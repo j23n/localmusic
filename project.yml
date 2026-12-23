@@ -6,6 +6,11 @@ options:
     macOS: "26.0"
   xcodeVersion: "26.0"
 
+# The owner's team, from the gitignored Signing.xcconfig (make signing TEAM=…).
+configFiles:
+  Debug: Config/Project.xcconfig
+  Release: Config/Project.xcconfig
+
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -40,11 +45,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app
         MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: 1
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": LocalMusic/LocalMusic.entitlements
-        DEVELOPMENT_TEAM: HN22UT76EY
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         "LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]": "$(inherited) @executable_path/Frameworks"
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks"
@@ -62,26 +65,14 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
         ENABLE_PREVIEWS: YES
+        # The build number script reads .git.
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     postBuildScripts:
-      - name: Set Build Number from Git
-        basedOnDependencyAnalysis: false
+      - name: Build number
+        script: '"$SRCROOT/.apple-ci/build-number.sh"'
         inputFiles:
-          - $(SRCROOT)/.git/HEAD
-        outputFiles:
-          - $(DERIVED_FILE_DIR)/build-number.stamp
-        script: |
-          set -euo pipefail
-          export PATH="/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:$PATH"
-          BUILD=$(/usr/bin/git -C "$SRCROOT" rev-list --count HEAD)
-          if [ -z "$BUILD" ]; then
-            echo "error: git rev-list --count HEAD returned empty" >&2
-            exit 1
-          fi
-          PLIST="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD" "$PLIST"
-          mkdir -p "$DERIVED_FILE_DIR"
-          echo "$BUILD" > "$DERIVED_FILE_DIR/build-number.stamp"
-          echo "note: set CFBundleVersion=$BUILD in $PLIST"
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        basedOnDependencyAnalysis: false
 
   LocalMusicTests:
     type: bundle.unit-test
