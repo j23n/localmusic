@@ -29,7 +29,7 @@ extension View {
         #if os(macOS)
         self
         #else
-        font(.subheadline).tint(.primary)
+        font(.subheadline).tint(.primary).environment(\.defaultMinListRowHeight, 44)
         #endif
     }
 
@@ -85,7 +85,8 @@ struct TitleCell: View {
             .accessibilityLabel("Play \(track.title)")
             Text(track.title)
                 .fontWeight(.medium)
-                .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
+                // By name, because the table has another tint.
+                .foregroundStyle(isCurrent ? Color("AccentColor") : Color.primary)
                 .lineLimit(1)
                 .help(track.title)
         }
