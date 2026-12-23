@@ -87,4 +87,5 @@ Sync:
 - SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
 - **Everything compiles for iOS and macOS.** Put what differs into `Components/Platform.swift` or `FormParts.swift`, and keep `#if os` out of the screens where you can
 - A cell or menu of a `Table` gets the stores with `stores(of:)`. A Mac can make them without the page's environment, and then the app stops
+- In a narrow window's `List`, rows above the first header don't go into a `Section`. A Mac adds an empty row as that section's header, as high as the title bar
 - `LocalMusicTests/WindowTests.swift` opens the windows on a Mac. `LocalMusicTests/ScreenTests.swift` shows the screens on iPhone and iPad. `tools/with-pictures.sh` takes the pictures. They're in `.build/Pictures` and `.build/TestResults`, and in CI's `mac` and `iphone-ipad` artifacts: look at them after changing a view
