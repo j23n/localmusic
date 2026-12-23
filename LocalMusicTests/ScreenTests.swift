@@ -154,6 +154,8 @@ struct ScreenTests {
         await sample.sync.refresh()
         try await show(NavigationStack { SyncView() }, sample, "sync-on")
         try await show(AddDeviceView(engine: engine), sample, "sync-add-device")
+        try await sample.returnPlaylist(folder)
+        try await show(NavigationStack { SyncView() }, sample, "sync-returned")
     }
 
     @Test func iCloud() async throws {

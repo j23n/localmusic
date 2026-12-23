@@ -79,6 +79,7 @@ Sync:
 - **Never change what a field in `MusicVault` means, or `MusicVault.app`'s ID.** Devices with other versions of the app read the same library. Add a new field instead
 - A song's ID is `track:<SHA-256 of its file>`, so the same file is one song on every device. A song without `blob.audio` isn't imported yet and doesn't count
 - A playlist's entries are a map from an ID to a song and a position. Change only the positions of what moved, so edits on two devices merge
+- A playlist that was deleted on one device and changed on another comes back, and so does a song that another device imported again. It stays, and each device that knew of the deletion says so in Settings › Sync, with a way to delete it (`SyncWarning.returned`)
 - **Nothing readable on the disk**, except the copy for the share sheet and artwork on its way into SyncKit, both in the temporary folder
 - `CoordinatedFolderAccess.listFiles` throws when the sync folder can't be reached. It must never return an empty list then
 - Make the iCloud store only with `CloudAccess.store()`. CloudKit stops an app that isn't signed for it, as tests and CI builds aren't

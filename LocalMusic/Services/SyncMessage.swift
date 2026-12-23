@@ -55,6 +55,14 @@ enum SyncMessage {
         case .tooLarge(let count):
             count == 1 ? "A playlist has become too big to sync. Make smaller ones from it, then delete it on each device."
                 : "\(count) playlists have become too big to sync. Make smaller ones from them, then delete them on each device."
+        case .returned(let ids, let names, _):
+            if ids.count > 1 {
+                "“\(names[0])” and \(ids.count - 1) more songs were deleted, but “\(device)” added them again."
+            } else if ids.first?.kind == Playlist.kind {
+                "The playlist “\(names[0])” was deleted, but it's back, because “\(device)” changed it before it knew."
+            } else {
+                "The song “\(names[0])” was deleted, but “\(device)” added it again."
+            }
         case .recoveryCodeChanged:
             "Another device changed the recovery code. The one you saved before no longer works."
         case .disputed:

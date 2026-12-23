@@ -64,6 +64,62 @@ struct SyncStoreTests {
         #expect(pad.sync.warnings.isEmpty)
     }
 
+    @Test(arguments: [true, false])
+    func playlistDeletedHereAndChangedElsewhere_staysAndSaysSo(deletesAgain: Bool) async throws {
+        let folder = try TestFolder(), defaults = try self.defaults()
+        let phone = try await device("Phone", folder, defaults: defaults), pad = try await device("Pad", folder)
+        try await folder.addSong("One", to: #require(phone.library.vault))
+        try await phone.library.reload()
+        phone.library.createPlaylist(name: "Mix")
+        await phone.library._testWaitForEdits()
+        try await pairUp(phone, pad)
+
+        let mix = try #require(phone.library.playlists.first).id, song = try #require(pad.library.tracks.first).id
+        phone.library.deletePlaylists([mix])
+        await phone.library._testWaitForEdits()
+        pad.library.add([song], to: mix)
+        await pad.library._testWaitForEdits()
+        for device in [phone, pad, phone] { await device.sync.sync() }
+
+        let editor = try #require(phone.sync.devices.first { !$0.isThisDevice }).id
+        let warning = SyncWarning.returned([mix], names: ["Mix"], device: editor)
+        #expect(phone.sync.warnings == [warning])
+        #expect(phone.library.playlists.map(\.id) == [mix])
+        #expect(pad.sync.warnings.isEmpty)
+        // It still says so after the app starts again.
+        let restarted = try SyncStore(cloud: nil, access: LocalFolderAccess(), bookmark: bookmark(folder), defaults: defaults)
+        await restarted.start(phone.library)
+        #expect(restarted.warnings == [warning])
+        await phone.sync.start(phone.library)
+
+        if deletesAgain { phone.sync.deleteReturned([mix]) } else { phone.sync.dismissReturned([mix]) }
+        #expect(phone.sync.warnings.isEmpty)
+        await phone.library._testWaitForEdits()
+        for device in [phone, pad, phone] { await device.sync.sync() }
+        #expect(phone.sync.warnings.isEmpty)
+        #expect(phone.library.playlists.map(\.id) == (deletesAgain ? [] : [mix]))
+        #expect(pad.library.playlists.map(\.id) == (deletesAgain ? [] : [mix]))
+    }
+
+    @Test func songDeletedHereAndAddedElsewhere_staysAndSaysSo() async throws {
+        let folder = try TestFolder(), phone = try await device("Phone", folder), pad = try await device("Pad", folder)
+        try await pairUp(phone, pad)
+        let song = try await folder.addSong("One", to: #require(phone.library.vault)).id
+        try await phone.library.reload()
+        await phone.sync.sync()
+        phone.library.deleteSongs([song])
+        await phone.library._testWaitForEdits()
+        try await folder.addSong("One", to: #require(pad.library.vault))
+        for device in [phone, pad, phone] { await device.sync.sync() }
+
+        let editor = try #require(phone.sync.devices.first { !$0.isThisDevice }).id
+        #expect(phone.sync.warnings == [.returned([song], names: ["One"], device: editor)])
+        // Deleting it in the library is an answer too.
+        phone.library.deleteSongs([song])
+        await phone.library._testWaitForEdits()
+        #expect(phone.sync.warnings.isEmpty)
+    }
+
     @Test func withoutAFolder_nothingHappens() async throws {
         let folder = try TestFolder(), phone = try await device("Phone", folder)
         phone.sync.store.use(nil, access: LocalFolderAccess())

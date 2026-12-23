@@ -61,6 +61,23 @@ struct SampleLibrary {
         await library._testWaitForApply()
     }
 
+    /// Deletes a playlist that another device changes before it knows, so that
+    /// it comes back. Sync has to be on.
+    func returnPlaylist(_ folder: TestFolder) async throws {
+        let vault = try #require(library.vault), other = try folder.vault("Phone")
+        try await pair(other, with: vault)
+        _ = try await other.engine.sync()
+        let playlist = try #require(library.playlists.first)
+        library.deletePlaylists([playlist.id])
+        await library._testWaitForEdits()
+        _ = try await vault.engine.sync()
+        try await other.add(playlist.newEntries(for: [library.displayTracks[2].id]), to: playlist.id)
+        _ = try await other.engine.sync()
+        await sync.finish(try await vault.engine.sync())
+        try #require(sync.warnings.count == 1)
+        await sync.refresh()
+    }
+
     /// Puts a song into the player, without its audio.
     func showSong(_ index: Int, at time: Double) {
         let track = library.displayTracks[index]
