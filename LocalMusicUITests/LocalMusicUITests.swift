@@ -32,7 +32,7 @@ final class LocalMusicUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         waitForWidth { $0.width > $0.height }
-        XCTAssertTrue(app.buttons["Repeat"].firstMatch.isHittable)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Repeat'")).firstMatch.isHittable)
         keepScreenshot("2 Now Playing on Its Side")
         XCUIDevice.shared.orientation = .portrait
         waitForWidth { $0.width < $0.height }
@@ -50,8 +50,12 @@ final class LocalMusicUITests: XCTestCase {
         app.launch()
         waitFor(button("First Song"))
         play("Second Song")
-        openTab("Playlists")
-        waitFor(button("Road Trip")).tap()
+        if isPad {
+            openTab("Road Trip")
+        } else {
+            openTab("Playlists")
+            waitFor(button("Road Trip")).tap()
+        }
         waitFor(app.staticTexts["Second Song"].firstMatch)
         keepScreenshot("5 Playlist")
     }
@@ -106,10 +110,12 @@ final class LocalMusicUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// An iPad's tabs are at the top, and aren't always in a tab bar.
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    /// Opens a tab, or on an iPad what the sidebar's row stands for.
     private func openTab(_ name: String) {
-        let inTabBar = app.tabBars.buttons[name].firstMatch
-        (inTabBar.exists ? inTabBar : waitFor(app.buttons[name].firstMatch)).tap()
+        let row = app.cells.containing(NSPredicate(format: "label == %@", name)).firstMatch
+        waitFor(isPad ? row : app.tabBars.buttons[name].firstMatch).tap()
     }
 
     /// The first button whose label has `text`. A row's label joins its texts.

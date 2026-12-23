@@ -44,6 +44,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `KeychainSecretStoreTests.swift` | keeping, changing and removing a secret |
 | `ArtworkCacheTests.swift` | memory cache, scaling, missing pictures |
 | `PlaybackQueueTests.swift` | Queue/shuffle/repeat state machine; `Action` dispatch |
+| `PlaylistDropTests.swift` | dropping songs on a playlist, and sorting by column |
 | `TrackTests.swift` | `RepeatMode` raw values, `TrackLyrics` Codable |
 | `HelpersTests.swift` | `Collection[safe:]`, `SongTime`, `SyncedLyricsView.activeIndex` binary search |
 

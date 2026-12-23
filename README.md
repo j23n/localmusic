@@ -52,7 +52,7 @@ After you change a file's tags, importing it adds it as another song, because a 
 
 ## Architecture
 
-There are two SwiftUI apps. The one for iPhone and iPad (`LocalMusic/`) has tabs for the library, Now Playing and playlists. The one for the Mac (`LocalMusicMac/`) has a window with a sidebar, and uses the same models and services. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
+There are two SwiftUI apps. The one for the Mac (`LocalMusicMac/`) has a window with a sidebar, tables and a player bar. The one for iPhone and iPad (`LocalMusic/`) has the same window on an iPad, and tabs on an iPhone or in a narrow iPad window. Both use the same models and services. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
 
 ```mermaid
 flowchart LR

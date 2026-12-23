@@ -5,8 +5,16 @@ struct PlayerBar: View {
     @Environment(AppModel.self) private var app
     @Environment(AudioPlayerManager.self) private var player
 
+    #if os(macOS)
+    fileprivate static let buttonSize: CGFloat = 30
+    #else
+    /// What a finger needs.
+    fileprivate static let buttonSize: CGFloat = 44
+    #endif
+
     var body: some View {
         HStack(spacing: 20) {
+            #if os(macOS)
             song
                 .frame(minWidth: 140, maxWidth: .infinity, alignment: .leading)
             VStack(spacing: 2) {
@@ -17,6 +25,15 @@ struct PlayerBar: View {
             .layoutPriority(1)
             volume
                 .frame(minWidth: 110, maxWidth: .infinity, alignment: .trailing)
+            #else
+            // An iPad has buttons for the volume.
+            song
+                .frame(minWidth: 140, idealWidth: 260, maxWidth: 300, alignment: .leading)
+            transport
+            SeekBar()
+            RoutePicker()
+                .frame(width: Self.buttonSize, height: Self.buttonSize)
+            #endif
         }
         .padding(.horizontal, 20)
         .frame(height: 76)
@@ -44,21 +61,16 @@ struct PlayerBar: View {
     }
 
     private var transport: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Self.buttonSize > 30 ? 0 : 10) {
             ModeButton(title: "Shuffle", symbol: "shuffle", isOn: player.shuffleEnabled) { player.toggleShuffle() }
             Group {
-                Button("Previous", systemImage: "backward.end.fill") { player.previous() }
-                    .frame(width: 30, height: 30)
-                Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") {
-                    player.togglePlayPause()
-                }
-                .font(.title)
-                .contentTransition(.symbolEffect(.replace))
-                .opacity(player.isDownloading ? 0 : 1)
-                .overlay { if player.isDownloading { ProgressView().controlSize(.small) } }
-                .frame(width: 36, height: 36)
-                Button("Next", systemImage: "forward.end.fill") { player.next() }
-                    .frame(width: 30, height: 30)
+                button("Previous", "backward.end.fill") { player.previous() }
+                button(player.isPlaying ? "Pause" : "Play", player.isPlaying ? "pause.fill" : "play.fill") { player.togglePlayPause() }
+                    .font(.title)
+                    .contentTransition(.symbolEffect(.replace))
+                    .opacity(player.isDownloading ? 0 : 1)
+                    .overlay { if player.isDownloading { ProgressView().controlSize(.small) } }
+                button("Next", "forward.end.fill") { player.next() }
             }
             .font(.title3)
             .disabled(player.currentTrack == nil)
@@ -70,6 +82,14 @@ struct PlayerBar: View {
         .buttonStyle(.plain)
     }
 
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .frame(width: Self.buttonSize, height: Self.buttonSize)
+                .contentShape(.rect)
+        }
+    }
+
     private var repeatTitle: String {
         switch player.repeatMode {
         case .off: "Repeat: Off"
@@ -78,6 +98,7 @@ struct PlayerBar: View {
         }
     }
 
+    #if os(macOS)
     private var volume: some View {
         @Bindable var player = player
         return HStack(spacing: 6) {
@@ -91,6 +112,7 @@ struct PlayerBar: View {
         .foregroundStyle(.secondary)
         .frame(width: 130)
     }
+    #endif
 }
 
 /// Shuffle or repeat, which stay on.
@@ -106,6 +128,7 @@ private struct ModeButton: View {
                 .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .frame(width: 30, height: 30)
                 .background(isOn ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 7))
+                .frame(width: PlayerBar.buttonSize, height: PlayerBar.buttonSize)
                 .contentShape(.rect)
         }
         .help(title)

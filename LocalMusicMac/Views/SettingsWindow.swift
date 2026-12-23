@@ -46,8 +46,8 @@ struct LibrarySettings: View {
         Form {
             Section("Songs") {
                 SettingRow(
-                    title: MacText.count(library.tracks.count, "song") + ", " + MacText.count(library.playlists.count, "playlist"),
-                    detail: here == library.tracks.count ? "All of them are on this Mac" : MacText.count(here, "song") + " on this Mac"
+                    title: WindowText.count(library.tracks.count, "song") + ", " + WindowText.count(library.playlists.count, "playlist"),
+                    detail: here == library.tracks.count ? "All of them are on this Mac" : WindowText.count(here, "song") + " on this Mac"
                 ) { EmptyView() }
                 Toggle(isOn: $sync.keepsAllSongs) {
                     Text("Keep every song on this Mac")

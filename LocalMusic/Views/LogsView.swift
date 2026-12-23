@@ -219,6 +219,18 @@ enum ShareSheet {
     }
 }
 
+extension LibraryStore {
+    /// Shares a readable copy of a song.
+    func share(_ track: Track) async {
+        guard let engine = vault?.engine else { return }
+        do {
+            ShareSheet.present(items: [try await SharedSong.export(track, from: engine)])
+        } catch {
+            errorMessage = SyncMessage.text(for: error)
+        }
+    }
+}
+
 #Preview {
     NavigationStack { LogsView() }
 }

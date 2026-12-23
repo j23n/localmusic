@@ -4,7 +4,7 @@ import SwiftUI
 struct MainTabs: View {
     enum Page { case library, nowPlaying, playlists }
 
-    @State var page = Page.library
+    @Binding var page: Page
     /// Tries to open the library again, or with `true` deletes this device's
     /// copy first.
     let onRetry: (_ startingOver: Bool) async -> Void

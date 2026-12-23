@@ -4,7 +4,6 @@ import SyncKit
 struct NowPlayingView: View {
     @Environment(AudioPlayerManager.self) private var player
     @Environment(LibraryStore.self) private var library
-    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.verticalSizeClass) private var heightClass
     @State private var showLyrics = false
     @State private var lyrics: TrackLyrics?
@@ -51,17 +50,14 @@ struct NowPlayingView: View {
         isSeeking ? seekTarget : player.currentTime
     }
 
-    /// Whether there's room for larger text, as on an iPad.
-    private var isLarge: Bool { widthClass == .regular && heightClass == .regular }
-
-    /// The artwork is above the controls, or beside them where the view is
-    /// wider than high: an iPad or an iPhone on its side.
+    /// The artwork is above the controls, or beside them on an iPhone on its
+    /// side.
     private func nowPlayingContent(track: Track) -> some View {
         GeometryReader { geo in
             let width = geo.size.width, height = geo.size.height
             let isWide = width > height
             let artworkSize = isWide
-                ? max(min(height - (isLarge ? 96 : 24), width * 0.42, 560), 0)
+                ? max(min(height - 24, width * 0.42, 560), 0)
                 : min(max(width - 48, 0), height * 0.45)
             let layout = isWide
                 ? AnyLayout(HStackLayout(spacing: width * 0.04))
@@ -151,15 +147,15 @@ struct NowPlayingView: View {
             // Track info
             VStack(spacing: 4) {
                 Text(track.title)
-                    .font(isLarge ? .title : .title3)
+                    .font(.title3)
                     .fontWeight(.bold)
                     .lineLimit(1)
                 Text(track.artist)
-                    .font(isLarge ? .title3 : .body)
+                    .font(.body)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Text(track.album)
-                    .font(isLarge ? .callout : .caption)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

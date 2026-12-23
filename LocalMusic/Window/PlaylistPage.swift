@@ -55,8 +55,9 @@ struct PlaylistPage: View {
             }
         }
         .navigationTitle(playlist.name)
+        .windowTitleStyle()
         .searchable(text: $query, prompt: "Title, artist, or album")
-        .sheet(isPresented: $isAddingSongs) { AddTracksSheet(playlist: id) }
+        .sheet(isPresented: $isAddingSongs) { AddTracksSheet(id: id) }
     }
 
     private func table(_ rows: [Row], _ queue: [Track]) -> some View {
@@ -90,6 +91,7 @@ struct PlaylistPage: View {
             }
             .dropDestination(for: DraggedSong.self) { place, songs in drop(songs, at: place, in: rows) }
         }
+        .font(.windowTable)
         .contextMenu(forSelectionType: String.self) { ids in
             let chosen = rows.filter { ids.contains($0.id) }
             if !chosen.isEmpty {
@@ -100,7 +102,7 @@ struct PlaylistPage: View {
         } primaryAction: { ids in
             play(ids, in: rows, queue)
         }
-        .onDeleteCommand { library.removeEntries(selection, from: id) }
+        .onDeleteKey { library.removeEntries(selection, from: id) }
     }
 
     private func play(_ ids: Set<String>, in rows: [Row], _ queue: [Track]) {
@@ -158,7 +160,7 @@ private struct PlaylistHeader: View {
             PlaylistMosaic(playlist: playlist, size: 116, cornerRadius: 10)
             VStack(alignment: .leading, spacing: 4) {
                 Text(playlist.name).font(.title.bold()).lineLimit(2)
-                Text(MacText.playlistSummary(tracks: playlist.entries.count, elsewhere: elsewhere.count, missing: missing))
+                Text(WindowText.playlistSummary(tracks: playlist.entries.count, elsewhere: elsewhere.count, missing: missing))
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     Button("Play All", systemImage: "play.fill") { app.play(0, of: queue) }
@@ -175,58 +177,5 @@ private struct PlaylistHeader: View {
             Spacer(minLength: 0)
         }
         .padding(EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 20))
-    }
-}
-
-struct AddTracksSheet: View {
-    let playlist: EntityID
-    @Environment(LibraryStore.self) private var library
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var tracks: [Track] = []
-    @State private var chosen: Set<EntityID> = []
-
-    var body: some View {
-        VStack(spacing: 0) {
-            TextField("Search", text: $query, prompt: Text("Title, artist, or album"))
-                .textFieldStyle(.roundedBorder)
-                .labelsHidden()
-                .padding()
-            Divider()
-            List(tracks) { track in
-                Toggle(isOn: Binding(
-                    get: { chosen.contains(track.id) },
-                    set: { if $0 { chosen.insert(track.id) } else { chosen.remove(track.id) } }
-                )) {
-                    HStack(spacing: 10) {
-                        ArtworkView(artwork: track.artwork, pointSize: 32)
-                            .frame(width: 32, height: 32)
-                            .clipShape(.rect(cornerRadius: 6))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(track.title).fontWeight(.medium)
-                            Text(track.artist).font(.caption).foregroundStyle(.secondary)
-                        }
-                        .lineLimit(1)
-                        Spacer()
-                        Text(SongTime.text(track.duration)).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                }
-                .toggleStyle(.checkbox)
-            }
-            .overlay { if tracks.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) } }
-        }
-        .task(id: query) { tracks = library.searchTracks(query: query).byTitle }
-        .frame(width: 520, height: 420)
-        .navigationTitle("Add Tracks")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(chosen.isEmpty ? "Add" : "Add \(chosen.count)") {
-                    library.add(library.tracks.filter { chosen.contains($0.id) }.byTitle.map(\.id), to: playlist)
-                    dismiss()
-                }
-                .disabled(chosen.isEmpty)
-            }
-        }
     }
 }

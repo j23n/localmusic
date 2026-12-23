@@ -26,7 +26,16 @@ struct SidebarView: View {
                 }
             }
         }
+        #if os(macOS)
         .safeAreaInset(edge: .bottom, spacing: 0) { SyncStatusView() }
+        #else
+        .safeAreaBar(edge: .bottom, spacing: 0) { SyncStatusView() }
+        .navigationTitle("LocalMusic")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { SettingsButton { app.sheet = .settings } }
+        }
+        #endif
     }
 }
 
@@ -53,9 +62,9 @@ private struct PlaylistRow: View {
             return true
         } isTargeted: { isTargeted = $0 }
         .contextMenu {
-            Button("Delete Playlist…") { isConfirmingDelete = true }
+            Button("Delete Playlist…", role: .destructive) { isConfirmingDelete = true }
         }
-        .confirmationDialog("Delete “\(playlist.name)”?", isPresented: $isConfirmingDelete) {
+        .confirmationDialog("Delete “\(playlist.name)”?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete Playlist", role: .destructive) {
                 if let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) {
                     library.deletePlaylists(at: IndexSet(integer: index))
@@ -71,7 +80,9 @@ private struct SyncStatusView: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryStore.self) private var library
     @Environment(SyncStore.self) private var sync
+    #if os(macOS)
     @Environment(\.openSettings) private var openSettings
+    #endif
 
     private var status: SidebarStatus {
         SidebarStatus(.init(
@@ -96,8 +107,12 @@ private struct SyncStatusView: View {
             Divider()
             HStack(spacing: 10) {
                 Button {
+                    #if os(macOS)
                     app.settingsTab = .sync
                     openSettings()
+                    #else
+                    app.sheet = .sync
+                    #endif
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: symbol)

@@ -1,43 +1,9 @@
 import AppKit
-import Observation
 import SyncKit
 
-/// The stores, and what the windows and the menus share.
-@Observable
-@MainActor
-final class AppModel {
-    enum Page: Hashable {
-        case library
-        case nowPlaying
-        case playlist(EntityID)
-    }
-
-    enum SettingsTab: Hashable {
-        case sync, library, about
-    }
-
-    let player: AudioPlayerManager
-    let library: LibraryStore
-    let sync: SyncStore
-
-    var page: Page? = .library
-    var settingsTab = SettingsTab.sync
-
-    /// The songs a new playlist starts with, while the person names it.
-    var newPlaylistSongs: [EntityID]?
-    /// The songs the person is asked about before they're deleted.
-    var songsToDelete: [Track] = []
-    var isPickingImport = false
-
-    private(set) var downloading: Set<EntityID> = []
-    private(set) var exportProgress: LibraryExporter.Progress?
-    @ObservationIgnored private var exportTask: Task<Void, Never>?
-    @ObservationIgnored private var spaceBar: Any?
-
-    init(player: AudioPlayerManager = AudioPlayerManager(), library: LibraryStore = LibraryStore(), sync: SyncStore = SyncStore()) {
-        (self.player, self.library, self.sync) = (player, library, sync)
-    }
-
+/// Opening the library, and exporting from it. Both work with the Mac's own
+/// panels and events.
+extension AppModel {
     // MARK: - Opening
 
     /// Tests run inside the app, and must not open the person's library.
@@ -66,11 +32,13 @@ final class AppModel {
         sync.setActive(true)
     }
 
+    private static var spaceBar: Any?
+
     /// The space bar plays and pauses, unless someone is typing or has moved
     /// the focus to a button.
     private func playWithSpaceBar() {
-        guard spaceBar == nil else { return }
-        spaceBar = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        guard Self.spaceBar == nil else { return }
+        Self.spaceBar = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let isPlain = event.charactersIgnoringModifiers == " "
                 && event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
             let isHandled = isPlain && MainActor.assumeIsolated {
@@ -81,43 +49,6 @@ final class AppModel {
             }
             return isHandled ? nil : event
         }
-    }
-
-    // MARK: - Songs
-
-    func play(_ index: Int, of queue: [Track]) {
-        guard let track = queue[safe: index] else { return }
-        player.play(track: track, queue: queue, startIndex: index)
-    }
-
-    func download(_ tracks: [Track]) {
-        guard let engine = library.vault?.engine else { return }
-        let wanted = tracks.filter { !library.isOnDevice($0) && !downloading.contains($0.id) }
-        guard !wanted.isEmpty else { return }
-        downloading.formUnion(wanted.map(\.id))
-        Task {
-            var failure: (any Error)?
-            for track in wanted {
-                do { try await engine.download(track.audio) } catch { failure = error }
-                downloading.remove(track.id)
-                await library.refreshBlobs()
-            }
-            if let failure { library.errorMessage = SyncMessage.text(for: failure) }
-        }
-    }
-
-    func removeDownloads(of tracks: [Track]) {
-        let here = tracks.filter(library.isOnDevice)
-        Task {
-            if await sync.removeDownloads(of: here) < here.count {
-                library.errorMessage = "Some songs stay on this Mac until they're safe in the sync folder and another device knows about them."
-            }
-        }
-    }
-
-    func deleteSongs() {
-        library.deleteSongs(Set(songsToDelete.map(\.id)))
-        songsToDelete = []
     }
 
     // MARK: - Exporting
@@ -132,8 +63,6 @@ final class AppModel {
     }
 
     func exportLibrary() { export(library.tracks, playlists: library.playlists) }
-
-    func cancelExport() { exportTask?.cancel() }
 
     private func exportCopy(of track: Track) {
         guard let engine = library.vault?.engine else { return }

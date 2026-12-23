@@ -110,7 +110,7 @@ struct WindowTests {
         let engine = try #require(app.sync.engine)
         try await showSheet(StartSyncSheet(engine: engine), app, "sheet-start")
         try await showSheet(JoinSheet(engine: engine, hasLibrary: true), app, "sheet-join")
-        try await showSheet(AddTracksSheet(playlist: try #require(app.library.playlists.first).id), app, "sheet-add-tracks")
+        try await showSheet(AddTracksSheet(id: try #require(app.library.playlists.first).id), app, "sheet-add-tracks")
         try await showSheet(NewPlaylistSheet(), app, "sheet-new-playlist")
         try await engine.start(savedCode: RecoveryCode())
         try await showSheet(AddDeviceSheet(engine: engine), app, "sheet-add-device")

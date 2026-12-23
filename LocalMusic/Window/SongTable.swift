@@ -20,6 +20,37 @@ extension UTType {
     static let localMusicSong = UTType(exportedAs: "com.j23n.localmusic.song")
 }
 
+// MARK: - Table
+
+extension Font {
+    #if os(macOS)
+    static let windowTable = body
+    #else
+    /// The body text of an iPad is much larger than that of a Mac.
+    static let windowTable = subheadline
+    #endif
+}
+
+extension View {
+    /// The delete key of a Mac. An iPad has the song's menu.
+    func onDeleteKey(perform action: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        onDeleteCommand(perform: action)
+        #else
+        self
+        #endif
+    }
+
+    /// Puts a page's title into the toolbar, at the side of the sidebar.
+    func windowTitleStyle() -> some View {
+        #if os(macOS)
+        self
+        #else
+        toolbarTitleDisplayMode(.inlineLarge)
+        #endif
+    }
+}
+
 // MARK: - Cells
 
 /// The artwork, which plays the song, and the title.
@@ -86,7 +117,7 @@ struct TextCell: View {
     }
 }
 
-/// The length, with a button to download a song that isn't on this Mac.
+/// The length, with a button to download a song that isn't here.
 struct TimeCell: View {
     let track: Track
     @Environment(AppModel.self) private var app
@@ -133,8 +164,14 @@ struct SongMenu: View {
             if sync.phase == .on, !sync.keepsAllSongs, tracks.contains(where: library.isOnDevice) {
                 Button("Remove Download") { app.removeDownloads(of: tracks) }
             }
+            #if os(macOS)
             Button(tracks.count == 1 ? "Export a Copy…" : "Export Copies…") { app.exportCopies(of: tracks) }
                 .disabled(app.exportProgress != nil)
+            #else
+            if tracks.count == 1, let track = tracks.first, library.isOnDevice(track) {
+                Button("Share Song") { Task { await library.share(track) } }
+            }
+            #endif
             Divider()
             Menu("Add to Playlist") {
                 Button("New Playlist…") { app.newPlaylistSongs = tracks.map(\.id) }
@@ -149,7 +186,7 @@ struct SongMenu: View {
         }
         if !tracks.isEmpty {
             Divider()
-            Button("Delete from Library…") { app.songsToDelete = tracks }
+            Button("Delete from Library…", role: .destructive) { app.songsToDelete = tracks }
         }
     }
 }

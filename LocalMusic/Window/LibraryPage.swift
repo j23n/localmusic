@@ -32,20 +32,22 @@ struct LibraryPage: View {
                 TableRow(track).draggable(DraggedSong(track: track.id))
             }
         }
+        .font(.windowTable)
         .contextMenu(forSelectionType: EntityID.self) { ids in
             let chosen = tracks.filter { ids.contains($0.id) }
             SongMenu(tracks: chosen) { if let first = chosen.first { play(first, in: tracks) } }
         } primaryAction: { ids in
             if let first = tracks.first(where: { ids.contains($0.id) }) { play(first, in: tracks) }
         }
-        .onDeleteCommand { app.songsToDelete = tracks.filter { selection.contains($0.id) } }
+        .onDeleteKey { app.songsToDelete = tracks.filter { selection.contains($0.id) } }
         .overlay {
             if tracks.isEmpty, !library.searchText.isEmpty, !library.isFiltering {
                 ContentUnavailableView.search(text: library.searchText)
             }
         }
         .navigationTitle("Library")
-        .navigationSubtitle(MacText.count(tracks.count, "track"))
+        .windowTitleStyle()
+        .navigationSubtitle(WindowText.count(tracks.count, "track"))
         .searchable(text: $library.searchText, prompt: "Title, artist, or album")
         .toolbar {
             ToolbarItem {
