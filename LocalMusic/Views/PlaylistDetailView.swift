@@ -205,7 +205,7 @@ private struct PlaylistPlayAllButton: View {
         }
         .buttonStyle(.plain)
         .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 8, trailing: 20))
     }
 }
 
