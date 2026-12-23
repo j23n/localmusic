@@ -118,8 +118,15 @@ schemes:
       targets:
         LocalMusic: all
         LocalMusicTests: [test]
-        LocalMusicUITests: [test]
     test:
       targets:
         - LocalMusicTests
+
+  # Apart from the others, because a Mac would build the app for iOS too.
+  LocalMusicUITests:
+    build:
+      targets:
+        LocalMusicUITests: [test]
+    test:
+      targets:
         - LocalMusicUITests

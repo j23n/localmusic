@@ -12,11 +12,11 @@ xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusic -destination 'generi
 xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusic -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run on iOS and macOS. `LocalMusicUITests/` is only for iOS, so a Mac's tests need `-only-testing:LocalMusicTests`. CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
+Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run on iOS and macOS. `LocalMusicUITests/` is only for iOS and has a scheme of its own. CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
 
 ## Architecture
 
-One SwiftUI app, with one target and one scheme for Mac, iPhone and iPad. `AppWindow` picks the layout by the window's size, never by the device: a sidebar, tables and a player bar from 700 points (`Window/LibraryWindow`), and three tabs below that and on an iPhone on its side (`Views/MainTabs`). State lives in `@Observable` stores injected via `@Environment(_:)`.
+One SwiftUI app, with one target for Mac, iPhone and iPad. `AppWindow` picks the layout by the window's size, never by the device: a sidebar, tables and a player bar from 700 points (`Window/LibraryWindow`), and three tabs below that and on an iPhone on its side (`Views/MainTabs`). State lives in `@Observable` stores injected via `@Environment(_:)`.
 
 ```
 LocalMusic/

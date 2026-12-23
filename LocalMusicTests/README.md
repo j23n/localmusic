@@ -1,13 +1,16 @@
 # Tests
 
-Tests for LocalMusic. `LocalMusicTests` holds the unit and integration tests, `LocalMusicUITests` one test that uses the real app: it imports a folder, plays a song, turns on sync and opens the app again. Run both via:
+Tests for LocalMusic. `LocalMusicTests` holds the unit and integration tests, `LocalMusicUITests` one test that uses the real app: it imports a folder, plays a song, turns on sync and opens the app again. Each has a scheme:
 
 ```sh
 xcodegen
 xcodebuild test \
   -scheme LocalMusic \
   -destination 'platform=iOS Simulator,name=iPhone 17'
-xcodebuild test -scheme LocalMusic -destination 'platform=macOS' -only-testing:LocalMusicTests CODE_SIGNING_ALLOWED=NO
+xcodebuild test \
+  -scheme LocalMusicUITests \
+  -destination 'platform=iOS Simulator,name=iPhone 17'
+xcodebuild test -scheme LocalMusic -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 ```
 
 The unit tests run on all devices, except `ScreenTests`, which is for iPhone and iPad, and `WindowTests`, which is for the Mac. The UI test is for iPhone and iPad.
