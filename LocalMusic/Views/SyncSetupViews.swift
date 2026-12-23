@@ -52,12 +52,15 @@ private struct RecoveryCodeSection: View {
 
     var body: some View {
         Section {
+            // The lines below these rows would start where their content does.
             CodeText(code.groups)
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             HStack {
                 Button("Copy Code") { Clipboard.copy(code.text) }
                 ShareLink("Save Code…", item: "LocalMusic recovery code: \(code.text)")
             }
             .buttonStyle(.bordered)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             Toggle("I've saved this code", isOn: $isSaved)
         } header: {
             Text("New recovery code")

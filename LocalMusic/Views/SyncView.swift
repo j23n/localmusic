@@ -68,7 +68,7 @@ struct SyncView: View {
             ActionRow("First device", "Starts a synced library with the songs on \(Device.this).", button: "Turn On Sync", asksMore: true) {
                 sheet = .start
             }
-            ActionRow("Another device already syncs", "Adds \(Device.this) to its library.", button: "Join Your Other Devices", asksMore: true) {
+            ActionRow("Another device already syncs", "Adds \(Device.this) to the library that your other devices sync.", button: "Join Your Other Devices", asksMore: true) {
                 sheet = .join
             }
             recoverRow
@@ -144,7 +144,7 @@ struct SyncView: View {
                     Text(Self.lastSeen(device))
                 }
             }
-            Button("Add a Device…") { sheet = .addDevice }
+            ActionRow("New device", "With the code that it shows.", button: "Add a Device", asksMore: true) { sheet = .addDevice }
                 .disabled(sync.phase != .on)
         }
     }
