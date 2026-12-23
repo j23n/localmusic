@@ -10,11 +10,11 @@ xcodebuild test \
 xcodebuild test -scheme LocalMusicMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
 ```
 
-The unit tests in this folder run on both platforms, except `ScreenTests`, which is for the iPhone app. The ones for the Mac app alone are in `LocalMusicMacTests/`.
+The unit tests in this folder run on both platforms, except `ScreenTests`, which is for iPhone and iPad. The ones for the Mac app alone are in `LocalMusicMacTests/`.
 
 CI runs them on every PR via `.github/workflows/test.yml`, and keeps pictures of the apps:
 
-- `screenshots`: the iPhone app, from `ScreenTests` and the UI test. They're attachments of the test results.
+- `screenshots`: the app on an iPhone and on an iPad, from `ScreenTests` and the UI test. They're attachments of the test results. Only these tests also run on an iPad.
 - `mac-screenshots`: the Mac app, from `WindowTests`. It saves them to the folder in `TEST_RUNNER_SCREENSHOTS`.
 
 Unit tests use [Swift Testing](https://developer.apple.com/xcode/swift-testing/)
@@ -28,7 +28,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `Fixtures.swift` | Shared `Track` builders for in-memory tests |
 | `VaultFixtures.swift` | `TestFolder` (vaults for several devices that share a sync folder), secrets in memory, pairing |
 | `SampleLibrary.swift` | songs with artwork and lyrics, and playlists, for pictures of both apps |
-| `ScreenTests.swift` | the iPhone app's screens, in pictures |
+| `ScreenTests.swift` | the screens on iPhone and iPad, in pictures |
 | `WAV.swift` | makes playable audio files, also for the UI test |
 | `MusicVaultTests.swift` | songs, artwork, lyrics and playlists in SyncKit; merging between two devices |
 | `PlaylistTests.swift` | positions of playlist entries |
