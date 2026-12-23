@@ -113,6 +113,7 @@ struct LibraryView: View {
             Text("Import a folder with your audio files, or get the library from another of your devices.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
+                .frame(maxWidth: 440)
                 .padding(.horizontal, 32)
 
             VStack(spacing: 12) {
@@ -144,6 +145,7 @@ struct LibraryView: View {
                     .buttonStyle(.bordered)
             }
             .controlSize(.large)
+            .frame(maxWidth: 360)
             .padding(.horizontal, 48)
 
             if let summary = library.importSummary {
@@ -328,6 +330,7 @@ private struct TrackRowButton: View {
 struct TrackRow: View {
     let track: Track
     @Environment(LibraryStore.self) private var library
+    @Environment(\.horizontalSizeClass) private var widthClass
     var isCurrent: Bool = false
     var isActivelyPlaying: Bool = false
 
@@ -373,8 +376,16 @@ struct TrackRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer()
+            // Only an iPad has the room.
+            if widthClass == .regular {
+                Text(track.album)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
             if !library.isOnDevice(track) {
                 Image(systemName: "icloud.and.arrow.down")
