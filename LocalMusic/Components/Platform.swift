@@ -100,7 +100,10 @@ extension View {
         #if os(macOS)
         listStyle(.plain).environment(\.defaultMinListRowHeight, 0)
         #else
-        listStyle(.plain).listSectionSpacing(.compact).environment(\.defaultMinListRowHeight, 0)
+        listStyle(.plain)
+            .listSectionSpacing(0)
+            .environment(\.defaultMinListRowHeight, 0)
+            .environment(\.defaultMinListHeaderHeight, 0)
         #endif
     }
 

@@ -12,3 +12,4 @@ LocalMusic keeps its library in [SyncKit](https://github.com/j23n/synckit), not 
 - §7: Settings has "Sync" and "Import" in place of the folder section
 - §9: a song's ID is the SHA-256 of its file, not of its path
 - §13: "Sync" is between the user's devices, and "Last Synced" is when that last happened
+- §15: the build and CI follow [apple-ci](https://github.com/j23n/apple-ci), with `make`

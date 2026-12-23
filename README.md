@@ -28,15 +28,17 @@ A music player for your own audio files on iPhone, iPad and Mac. Import a folder
 ## Build
 
 ```bash
-# Install XcodeGen if you don't have it
-brew install xcodegen
+# Install XcodeGen if you don't have it, and generate the Xcode project
+make bootstrap
 
-# Generate the Xcode project
-xcodegen
+# Once per clone, for signed builds: your Apple Developer team
+make signing TEAM=ABCDE12345
 
 # Open in Xcode
 open LocalMusic.xcodeproj
 ```
+
+`make signing` writes the team into `Signing.xcconfig`, which git ignores. Don't pick a team in Xcode: the next `make project` replaces it. `make help` lists the other commands, which come from [apple-ci](https://github.com/j23n/apple-ci).
 
 Then pick a Mac, an iPhone or an iPad next to the `LocalMusic` scheme, and run.
 

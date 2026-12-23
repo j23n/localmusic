@@ -1,18 +1,28 @@
+@.apple-ci/claude/j23n.md
+@.apple-ci/claude/apps.md
+
 # LocalMusic
 
 Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through iCloud or a folder the user picks. Dependencies: SyncKit, and automerge-swift, which it brings.
 
 ## Build
 
-Project is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `project.yml`.
-
 ```
-xcodegen generate   # regenerate LocalMusic.xcodeproj
-xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusic -destination 'generic/platform=iOS' build
-xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusic -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+make bootstrap   # XcodeGen, and LocalMusic.xcodeproj from project.yml
+make build       # for the iOS Simulator and the Mac, unsigned
+make test-app    # the unit tests, on an iPhone simulator and on the Mac
+make test-ui     # the UI test on iPhone and iPad, and the screens on an iPad
 ```
 
-Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run on iOS and macOS. `LocalMusicUITests/` is only for iOS and has a scheme of its own. CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
+Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run on iOS and macOS. `LocalMusicUITests/` is only for iOS and has a scheme of its own.
+
+Where LocalMusic differs from the shared rules above:
+
+- There's no Swift package, so nothing builds on Linux. `make test` only checks that no team is in git
+- Source folders aren't synchronized. `make project` writes the project again after a file came or went
+- FeedbackKit and the workflows for Claude on GitHub aren't set up here
+
+`.claude/CONVENTIONS.md` has the older conventions for architecture and UI. Where they disagree with the shared rules, the shared rules win.
 
 ## Architecture
 
@@ -76,4 +86,4 @@ Sync:
 - SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
 - **Everything compiles for iOS and macOS.** Put what differs into `Components/Platform.swift` or `FormParts.swift`, and keep `#if os` out of the screens where you can
 - A cell or menu of a `Table` gets the stores with `stores(of:)`. A Mac can make them without the page's environment, and then the app stops
-- `LocalMusicTests/WindowTests.swift` opens the windows on a Mac. `LocalMusicTests/ScreenTests.swift` shows the screens on iPhone and iPad. CI keeps pictures of both in the `mac-screenshots` and `screenshots` artifacts: look at them after changing a view
+- `LocalMusicTests/WindowTests.swift` opens the windows on a Mac. `LocalMusicTests/ScreenTests.swift` shows the screens on iPhone and iPad. `tools/with-pictures.sh` takes the pictures. They're in `.build/Pictures` and `.build/TestResults`, and in CI's `mac` and `iphone-ipad` artifacts: look at them after changing a view

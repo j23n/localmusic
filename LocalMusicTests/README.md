@@ -3,22 +3,21 @@
 Tests for LocalMusic. `LocalMusicTests` holds the unit and integration tests, `LocalMusicUITests` one test that uses the real app: it imports a folder, plays a song, turns on sync and opens the app again. Each has a scheme:
 
 ```sh
-xcodegen
-xcodebuild test \
-  -scheme LocalMusic \
-  -destination 'platform=iOS Simulator,name=iPhone 17'
-xcodebuild test \
-  -scheme LocalMusicUITests \
-  -destination 'platform=iOS Simulator,name=iPhone 17'
-xcodebuild test -scheme LocalMusic -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
+make test-app   # LocalMusic: the unit tests, on an iPhone simulator and on the Mac
+make test-ui    # LocalMusicUITests on iPhone and iPad, and ScreenTests on an iPad
 ```
+
+`IOS_SIMULATOR="iPhone Air"` picks another iPhone, and `TEST_APP_FLAGS=-only-testing:LocalMusicTests/ScreenTests` runs only some tests. In the simulator the tests are signed to run locally, because the Keychain needs a signed app. On a Mac they're unsigned.
 
 The unit tests run on all devices, except `ScreenTests`, which is for iPhone and iPad, and `WindowTests`, which is for the Mac. The UI test is for iPhone and iPad.
 
-CI runs them on every PR via `.github/workflows/test.yml`, and keeps pictures of the apps:
+CI runs them on `main`, and on a pull request labeled `ci:mac`. The results are in `.build/TestResults`, and pictures of the app in `.build/Pictures`. CI keeps both, as `mac` and `iphone-ipad`:
 
-- `screenshots`: the app on an iPhone and on an iPad, from `ScreenTests` and the UI test. They're attachments of the test results, except those in `ipad-screen`, which the workflow takes of the iPad's screen. Only these tests also run on an iPad.
-- `mac-screenshots`: the app on a Mac, from `WindowTests`. It saves them to the folder in `TEST_RUNNER_SCREENSHOTS`.
+- **iPhone:** `ScreenTests` and the UI test attach their pictures to the test results.
+- **iPad:** `make test-ui` takes the pictures of `ScreenTests` from the iPad's screen, into `.build/Pictures/ipad`.
+- **Mac:** `make ci-macos` takes pictures of the windows of `WindowTests`, into `.build/Pictures/mac`.
+
+`tools/with-pictures.sh` takes the pictures, because the tests may not.
 
 Unit tests use [Swift Testing](https://developer.apple.com/xcode/swift-testing/)
 (`@Test`, `#expect`, `#require`). XCTest assertions and `XCTestCase`
