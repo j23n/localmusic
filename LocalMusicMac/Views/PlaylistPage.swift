@@ -70,15 +70,15 @@ struct PlaylistPage: View {
                         .help("It was deleted on another device, or hasn't arrived yet.")
                 }
             }
-            .width(min: 180, ideal: 220)
+            .width(min: 180, ideal: 190)
             TableColumn("Artist") { row in
                 if let track = row.track { TextCell(text: track.artist, track: track) }
             }
-            .width(min: 90, ideal: 140)
+            .width(min: 90, ideal: 130)
             TableColumn("Album") { row in
                 if let track = row.track { TextCell(text: track.album, track: track, isSecondary: true) }
             }
-            .width(min: 90, ideal: 140)
+            .width(min: 90, ideal: 130)
             TableColumn("Time") { row in
                 if let track = row.track { TimeCell(track: track) }
             }
