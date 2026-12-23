@@ -46,7 +46,9 @@ struct LibraryPage: View {
             }
         }
         .navigationTitle("Library")
-        .windowTitleStyle()
+        #if os(iOS)
+        .toolbarTitleDisplayMode(.inlineLarge)
+        #endif
         .navigationSubtitle(WindowText.count(tracks.count, "track"))
         .searchable(text: $library.searchText, prompt: "Title, artist, or album")
         .toolbar {

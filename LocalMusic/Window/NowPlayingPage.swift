@@ -26,8 +26,7 @@ struct NowPlayingPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle("Now Playing")
-        .windowTitleStyle()
+        .windowTitle("Now Playing")
     }
 
     /// The lyrics are beside the artwork, or below it where the page is higher

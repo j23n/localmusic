@@ -42,12 +42,13 @@ extension View {
         #endif
     }
 
-    /// Puts a page's title into the toolbar, at the side of the sidebar.
-    func windowTitleStyle() -> some View {
+    /// The title of a page that also shows it in its content. A Mac needs one
+    /// for the window, and an iPad's toolbar would only repeat it.
+    func windowTitle(_ title: String) -> some View {
         #if os(macOS)
-        self
+        navigationTitle(title)
         #else
-        toolbarTitleDisplayMode(.inlineLarge)
+        toolbarTitleDisplayMode(.inline)
         #endif
     }
 }

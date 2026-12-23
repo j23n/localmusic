@@ -54,8 +54,7 @@ struct PlaylistPage: View {
                 ContentUnavailableView.search(text: query)
             }
         }
-        .navigationTitle(playlist.name)
-        .windowTitleStyle()
+        .windowTitle(playlist.name)
         .searchable(text: $query, prompt: "Title, artist, or album")
         .sheet(isPresented: $isAddingSongs) { AddTracksSheet(id: id) }
     }
@@ -159,10 +158,7 @@ private struct PlaylistHeader: View {
         HStack(spacing: 20) {
             PlaylistMosaic(playlist: playlist, size: 116, cornerRadius: 10)
             VStack(alignment: .leading, spacing: 4) {
-                #if os(macOS)
-                // An iPad has it in the toolbar, as large.
                 Text(playlist.name).font(.title.bold()).lineLimit(2)
-                #endif
                 Text(WindowText.playlistSummary(tracks: playlist.entries.count, elsewhere: elsewhere.count, missing: missing))
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {

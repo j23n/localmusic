@@ -25,6 +25,13 @@ struct LibraryView: View {
                 case .ready:
                     if !library.tracks.isEmpty {
                         trackListView
+                            .searchable(text: $searchDraft, prompt: "Search by title, artist, or album")
+                            .onChange(of: searchDraft) { _, newValue in
+                                library.searchText = newValue
+                            }
+                            .refreshable {
+                                await sync.sync()
+                            }
                     } else if library.isImporting {
                         importingView
                     } else if sync.phase == .catchingUp {
@@ -34,10 +41,13 @@ struct LibraryView: View {
                     }
                 }
             }
-            .navigationTitle("Library")
+            // Nothing to search or sort yet, and "Welcome" is the title.
+            .navigationTitle(library.tracks.isEmpty ? "" : "Library")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    sortMenu
+                if !library.tracks.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        sortMenu
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     SettingsButton { showSettings = true }
@@ -45,13 +55,6 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
-            }
-            .searchable(text: $searchDraft, prompt: "Search by title, artist, or album")
-            .onChange(of: searchDraft) { _, newValue in
-                library.searchText = newValue
-            }
-            .refreshable {
-                await sync.sync()
             }
         }
         .sheet(isPresented: $showSync) {
