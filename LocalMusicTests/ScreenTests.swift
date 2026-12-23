@@ -14,9 +14,10 @@ struct ScreenTests {
     private func show(_ view: some View, _ sample: SampleLibrary, _ name: String, isDark: Bool = false, isWide: Bool = false,
                       isNarrow: Bool = false, scrollsToEnd: Bool = false) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        if isWide { await turn(scene, to: .landscapeRight) }
         let window = UIWindow(windowScene: scene)
-        // As if the device was on its side. A test can't turn it.
-        if isWide { window.frame.size = CGSize(width: window.frame.height, height: window.frame.width) }
+        let hasTurned = window.frame.width > window.frame.height
+        if isWide, !hasTurned { window.frame.size = CGSize(width: window.frame.height, height: window.frame.width) }
         // As if another app was beside it on an iPad.
         if isNarrow {
             window.frame.size.width = 390
@@ -37,10 +38,38 @@ struct ScreenTests {
             list.contentOffset.y = max(end, -list.adjustedContentInset.top)
             try await Task.sleep(for: .seconds(0.5))
         }
+        let isTurned = isWide && hasTurned
+        if !isNarrow, isWide == isTurned, try await screenshot(name, isTurned: isTurned) {
+            if isTurned { await turn(scene, to: .portrait) }
+            return
+        }
+        // Without the shell, draw the window instead. That adds reflections
+        // beside the sidebar of an iPad that the screen doesn't have.
         let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         Attachment.record(try #require(picture.pngData()), named: "\(name).png")
+        if isTurned { await turn(scene, to: .portrait) }
+    }
+
+    /// Turns the screen, unless the system doesn't let the app.
+    private func turn(_ scene: UIWindowScene, to orientation: UIInterfaceOrientationMask) async {
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { _ in }
+        try? await Task.sleep(for: .seconds(1.5))
+    }
+
+    /// Asks test.yml for a picture of the simulator's screen, with a file in
+    /// the folder that the environment names in `SCREENSHOTS`.
+    private func screenshot(_ name: String, isTurned: Bool) async throws -> Bool {
+        guard let folder = ProcessInfo.processInfo.environment["SCREENSHOTS"] else { return false }
+        let request = URL(fileURLWithPath: folder).appendingPathComponent("\(name).\(isTurned ? "turned" : "upright")")
+        try Data().write(to: request)
+        for _ in 0..<100 where FileManager.default.fileExists(atPath: request.path) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let isDone = !FileManager.default.fileExists(atPath: request.path)
+        if !isDone { try FileManager.default.removeItem(at: request) }
+        return isDone
     }
 
     private func firstList(in view: UIView) -> UICollectionView? {

@@ -67,8 +67,23 @@ jobs:
       # What looks or works differently there. The other tests don't depend on
       # the device.
       - name: Run the tests of the screens on an iPad
+        env:
+          IPAD: ${{ steps.pick.outputs.ipad_name }}
+          TEST_RUNNER_SCREENSHOTS: ${{ github.workspace }}/build/screenshots/ipad-screen
         run: |
           set -o pipefail
+          mkdir -p "$TEST_RUNNER_SCREENSHOTS"
+          # ScreenTests asks for a picture of the screen with an empty file. The
+          # picture of a turned iPad is upright, so it's turned here.
+          while sleep 0.2; do
+            for request in "$TEST_RUNNER_SCREENSHOTS"/*.upright "$TEST_RUNNER_SCREENSHOTS"/*.turned; do
+              [ -e "$request" ] || continue
+              picture="${request%.*}.png"
+              xcrun simctl io "$IPAD" screenshot "$picture" || true
+              case "$request" in *.turned) sips -r 270 "$picture" || true ;; esac
+              rm "$request"
+            done
+          done > /dev/null 2>&1 &
           xcodebuild test \
             -project LocalMusic.xcodeproj \
             -scheme LocalMusic \
@@ -82,9 +97,14 @@ jobs:
       # The app's own messages, and what the system says about it.
       - name: Save the app's log
         if: failure()
+        env:
+          IPHONE: ${{ steps.pick.outputs.device_name }}
+          IPAD: ${{ steps.pick.outputs.ipad_name }}
         run: |
-          for device in $(xcrun simctl list devices booted -j | jq -r '.devices[][].udid'); do
-            xcrun simctl spawn "$device" log show --last 15m --info --style compact \
+          # The tests shut the simulators down.
+          for device in "$IPHONE" "$IPAD"; do
+            xcrun simctl bootstatus "$device" -b > /dev/null || true
+            xcrun simctl spawn "$device" log show --last 30m --info --style compact \
               --predicate 'process == "LocalMusic" OR process == "filecoordinationd"' | gzip > "build/$device.log.gz" || true
           done
 
