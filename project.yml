@@ -16,7 +16,7 @@ packages:
   # change.
   SyncKit:
     url: https://github.com/j23n/synckit
-    revision: f6ec92df01f7f217d0858e2b9bdccd6de15231f4
+    revision: 04494dac7281b1d5b22905a7eb9eae231235ac95
   # SyncKit's own version. Songs and playlists are read and edited with it.
   Automerge:
     url: https://github.com/automerge/automerge-swift
