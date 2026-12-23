@@ -7,8 +7,8 @@ A music player for your own audio files on iPhone, iPad and Mac. Import a folder
 ## Features
 
 - **Your files** — import a folder; its subfolders come along, and importing it again adds only what's new
-- **Sync** — songs, playlists and artwork on all your devices, through a folder you choose, such as one in iCloud Drive or one that [Syncthing](https://syncthing.net/) keeps in step
-- **Private** — everything is encrypted on the device and in the sync folder; only your devices can read it
+- **Sync** — songs, playlists and artwork on all your devices, through your iCloud, or through a folder you choose, such as one that [Syncthing](https://syncthing.net/) keeps in step
+- **Private** — everything is encrypted on the device and wherever it syncs; only your devices can read it
 - **Space** — keep every song on the device, or download songs when you play them
 - **A way out** — export the whole library, or some songs, as ordinary audio files and `.m3u8` playlists
 - **Rich metadata** — reads title, artist, album, artwork, and duration from file tags
@@ -43,8 +43,8 @@ Then pick a Mac, an iPhone or an iPad next to the `LocalMusic` scheme, and run.
 ## Setup
 
 1. Choose **Import a Folder** and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. Its library isn't part of the device's backups, so keep the originals until sync is on.
-2. In **Settings › Sync**, choose **Turn On Sync**, pick a sync folder and save the recovery code.
-3. On each other device, choose **Join Your Other Devices** on the first screen, pick the same sync folder, and type the code that **Add a Device** shows in the settings of the first one. Both then show a number to compare.
+2. In **Settings › Sync**, choose **Turn On Sync** and save the recovery code. The library syncs through your iCloud, unless you choose a folder there. A build that isn't signed for iCloud only has the folder.
+3. On each other device, choose **Join Your Other Devices** on the first screen, with the same Apple Account or folder, and type the code that **Add a Device** shows in the settings of the first one. Both then show a number to compare.
 
 After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.
 
@@ -56,7 +56,7 @@ One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides th
 flowchart LR
   Folder[Picked folder] -->|FolderImporter| Vault[MusicVault]
   Vault --- Engine[(SyncEngine, encrypted)]
-  Engine <-->|SyncStore| Shared[Sync folder]
+  Engine <-->|SyncStore| Shared[iCloud or a sync folder]
   Vault --> Library[LibraryStore] --> Views
   Engine -->|SongAssetLoader| Player[AudioPlayerManager]
 ```
@@ -70,7 +70,7 @@ flowchart LR
 | `FolderImporter`, `MetadataLoader` | Copy a folder's songs and playlists into the library; read tags, lyrics and playlist files |
 | `LibraryExporter` | Writes songs and playlists to a folder as ordinary files |
 | `SyncStore`, `SyncSetup` | Run sync; the steps to turn it on, add a device and recover |
-| `SyncFolderStore`, `CoordinatedFolderAccess` | The sync folder and access to it |
+| `SyncPlaceStore`, `CloudAccess`, `CoordinatedFolderAccess` | Where the library syncs: iCloud, or a folder |
 | `KeychainSecretStore` | The keys |
 | `AudioPlayerManager`, `SongAssetLoader` | Playback, queue and lock screen; audio decrypted as `AVPlayer` asks for it |
 

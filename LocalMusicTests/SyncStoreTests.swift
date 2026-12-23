@@ -72,6 +72,87 @@ struct SyncStoreTests {
         #expect(phone.sync.phase == .off)
     }
 
+    // MARK: - iCloud
+
+    @Test func place_isICloudUnlessAFolderWasPicked() async throws {
+        let folder = try TestFolder(), cloud = MemoryCloud(), bookmark = try self.bookmark(folder)
+        #expect(try SyncStore(cloud: cloud, bookmark: bookmark, defaults: defaults()).place == .folder)
+        let empty = try FolderBookmark(key: "none", userDefaults: defaults())
+        #expect(try SyncStore(cloud: cloud, bookmark: empty, defaults: defaults()).place == .iCloud)
+        let sync = try SyncStore(cloud: nil, bookmark: empty, defaults: defaults())
+        #expect(sync.place == .folder)
+        #expect(!sync.isPlaceReady)
+    }
+
+    @Test func iCloud_bringsSongsWithoutAFolder() async throws {
+        let folder = try TestFolder(), cloud = MemoryCloud()
+        let phone = try await device("Phone", folder, cloud: cloud), pad = try await device("Pad", folder, cloud: cloud)
+        #expect(phone.sync.isPlaceReady && phone.sync.folder == nil)
+        try await folder.addSong("One", to: #require(phone.library.vault))
+        try await pairUp(phone, pad)
+        let track = try #require(pad.library.tracks.first)
+        try await syncUntil([phone, pad]) { pad.library.isOnDevice(track) }
+        #expect(cloud.count > 0)
+    }
+
+    @Test func place_staysOnceSyncIsOn() async throws {
+        let folder = try TestFolder(), defaults = try self.defaults()
+        let phone = try await device("Phone", folder, cloud: MemoryCloud(), defaults: defaults)
+        phone.sync.choose(.folder)
+        #expect(phone.sync.place == .folder && !phone.sync.isPlaceReady)
+        phone.sync.choose(.iCloud)
+        try await phone.sync.engine?.start(savedCode: RecoveryCode())
+        try await phone.sync.afterChangingVault()
+        #expect(!phone.sync.canChangePlace)
+        phone.sync.choose(.folder)
+        #expect(phone.sync.place == .iCloud)
+
+        // A build without iCloud must not go on in some folder.
+        let other = SyncStore(cloud: nil, bookmark: FolderBookmark(key: "none", userDefaults: defaults), defaults: defaults)
+        await other.start(phone.library)
+        await other.sync()
+        #expect(other.place == .iCloud && !other.isPlaceReady)
+        #expect(other.problem == SyncMessage.noCloud)
+    }
+
+    @Test func buildWithoutICloud_goesBackToAFolderWhileSyncIsOff() async throws {
+        let folder = try TestFolder(), defaults = try self.defaults()
+        let phone = try await device("Phone", folder, cloud: MemoryCloud(), defaults: defaults)
+        phone.sync.choose(.folder)
+        phone.sync.choose(.iCloud)
+        let other = SyncStore(cloud: nil, bookmark: FolderBookmark(key: "none", userDefaults: defaults), defaults: defaults)
+        #expect(other.place == .iCloud)
+        await other.start(phone.library)
+        #expect(other.place == .folder)
+    }
+
+    @Test(arguments: [SyncWarning.cloudCleared, .cloudAccountChanged])
+    func changedICloud_asksBeforeAnythingSyncs(warning: SyncWarning) async throws {
+        let folder = try TestFolder(), cloud = MemoryCloud(), phone = try await device("Phone", folder, cloud: cloud)
+        try await folder.addSong("One", to: #require(phone.library.vault))
+        try await phone.sync.engine?.start(savedCode: RecoveryCode())
+        try await phone.sync.afterChangingVault()
+        cloud.removeAll()
+        cloud.fail(with: warning == .cloudCleared ? CloudDataCleared() : CloudAccountChanged())
+        await phone.sync.sync()
+        try await until { phone.sync.warnings == [warning] }
+        #expect(phone.sync.problem != nil)
+        #expect(cloud.count == 0)
+
+        try await phone.sync.startAgainInCloud()
+        #expect(phone.sync.warnings.isEmpty)
+        #expect(phone.sync.problem == nil)
+        #expect(cloud.count > 0)
+    }
+
+    @Test func unavailableICloud_saysWhy() async throws {
+        let folder = try TestFolder(), cloud = MemoryCloud(), phone = try await device("Phone", folder, cloud: cloud)
+        try await phone.sync.engine?.start(savedCode: RecoveryCode())
+        cloud.fail(with: ObjectStoreError.unavailable("Your iCloud storage is full"))
+        await phone.sync.sync()
+        #expect(phone.sync.problem == "iCloud can't be used right now: Your iCloud storage is full.")
+    }
+
     // MARK: - Helpers
 
     private struct Device {
@@ -79,14 +160,27 @@ struct SyncStoreTests {
         let sync: SyncStore
     }
 
-    private func device(_ name: String, _ folder: TestFolder) async throws -> Device {
-        let suite = "LocalMusicTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let shared = folder.url.appendingPathComponent("shared")
+    private func defaults() throws -> UserDefaults { try #require(UserDefaults(suiteName: "LocalMusicTests-\(UUID().uuidString)")) }
+
+    /// Of a folder that all devices share.
+    private func bookmark(_ folder: TestFolder) throws -> FolderBookmark {
+        let shared = folder.url.appendingPathComponent("shared"), bookmark = FolderBookmark(key: "folder", userDefaults: try defaults())
         try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
-        let bookmark = FolderBookmark(key: "folder", userDefaults: defaults)
         try #require(bookmark.save(shared))
-        let device = Device(library: LibraryStore(), sync: SyncStore(access: LocalFolderAccess(), bookmark: bookmark, defaults: defaults))
+        return bookmark
+    }
+
+    private func until(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(condition())
+    }
+
+    /// - Parameter cloud: `nil` to sync through a folder.
+    private func device(_ name: String, _ folder: TestFolder, cloud: MemoryCloud? = nil, defaults: UserDefaults? = nil) async throws -> Device {
+        let defaults = try defaults ?? self.defaults()
+        let bookmark = try cloud == nil ? self.bookmark(folder) : FolderBookmark(key: "none", userDefaults: defaults)
+        let sync = SyncStore(cloud: cloud, access: LocalFolderAccess(), bookmark: bookmark, defaults: defaults)
+        let device = Device(library: LibraryStore(), sync: sync)
         let vault = MusicVault(engine: try SyncEngine(
             app: MusicVault.app, folder: folder.url.appendingPathComponent(name), store: device.sync.store,
             secrets: MemorySecrets(), deviceName: name, deviceKind: "iphone"

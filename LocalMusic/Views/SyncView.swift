@@ -64,7 +64,7 @@ struct SyncView: View {
 
     private var setUpSection: some View {
         Section {
-            SyncFolderRow()
+            SyncPlaceRows()
             ActionRow("First device", "Starts a synced library with the songs on \(Device.this).", button: "Turn On Sync", asksMore: true) {
                 sheet = .start
             }
@@ -73,13 +73,18 @@ struct SyncView: View {
             }
             recoverRow
         } footer: {
-            Text("Your library is only on \(Device.this). Choose a folder that all your devices can reach, such as one in iCloud Drive or one that Syncthing keeps in step. Everything in it is end-to-end encrypted.")
+            switch sync.place {
+            case .iCloud:
+                Text("Your library is only on \(Device.this). Turn on sync to have it on all devices with your Apple Account. It's end-to-end encrypted, and counts toward your iCloud storage.")
+            case .folder:
+                Text("Your library is only on \(Device.this). Choose a folder that all your devices can reach, such as one in iCloud Drive or one that Syncthing keeps in step. Everything in it is end-to-end encrypted.")
+            }
         }
     }
 
     private var removedSection: some View {
         Section {
-            SyncFolderRow()
+            SyncPlaceRows()
             ActionRow("Add \(Device.this) again", "With a code from one of your other devices.", button: "Join Your Other Devices", asksMore: true) {
                 sheet = .join
             }
@@ -99,7 +104,7 @@ struct SyncView: View {
 
     private var statusSection: some View {
         Section {
-            SyncFolderRow()
+            SyncPlaceRows()
             ActionRow("Last synced", lastSynced, button: "Sync Now") { Task { await sync.sync() } }
                 .disabled(sync.isSyncing)
             if sync.uploadsLeft > 0 { LabeledContent("Files to upload", value: sync.uploadsLeft, format: .number) }
@@ -112,7 +117,7 @@ struct SyncView: View {
             }
             .disabled(sync.phase != .on)
         } footer: {
-            Text("Everything in the sync folder is end-to-end encrypted.")
+            Text("Everything that syncs is end-to-end encrypted.")
         }
     }
 
@@ -160,6 +165,29 @@ struct SyncView: View {
     }
 }
 
+/// Where the library syncs, and the folder if it's one.
+struct SyncPlaceRows: View {
+    @Environment(SyncStore.self) private var sync
+
+    var body: some View {
+        if sync.hasCloud, sync.canChangePlace {
+            Picker("Sync through", selection: Binding(get: { sync.place }, set: { sync.choose($0) })) {
+                ForEach(SyncPlace.allCases, id: \.self) { Text(Self.name(of: $0)).tag($0) }
+            }
+        } else if sync.place == .iCloud {
+            LabeledContent("Sync through", value: Self.name(of: .iCloud))
+        }
+        if sync.place == .folder { SyncFolderRow() }
+    }
+
+    private static func name(of place: SyncPlace) -> String {
+        switch place {
+        case .iCloud: "iCloud"
+        case .folder: "A Folder"
+        }
+    }
+}
+
 /// The sync folder, with a button to choose it.
 struct SyncFolderRow: View {
     @Environment(SyncStore.self) private var sync
@@ -202,6 +230,10 @@ private struct WarningRow: View {
                 .font(.callout)
             HStack {
                 switch warning {
+                case .cloudCleared:
+                    Button("Put It Back in iCloud") { run { try await sync.startAgainInCloud() } }
+                case .cloudAccountChanged:
+                    Button("Use This Account") { run { try await sync.startAgainInCloud() } }
                 case .recoveryCodeChanged:
                     Button("OK") { sync.dismissRecoveryCodeWarning() }
                 case .disputed:
@@ -212,7 +244,7 @@ private struct WarningRow: View {
                     Button("Keep It") { run { try await sync.trust(device) } }
                 case .quiet(let device):
                     Button("Remove It", role: .destructive) { onRemove(device) }
-                case .leftOut, .otherVault, .damaged, .behind:
+                case .leftOut, .otherVault, .needsNewerApp, .tooLarge, .damaged, .behind:
                     EmptyView()
                 }
             }

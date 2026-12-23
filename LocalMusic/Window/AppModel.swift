@@ -111,7 +111,7 @@ final class AppModel {
         let here = tracks.filter(library.isOnDevice)
         Task {
             if await sync.removeDownloads(of: here) < here.count {
-                library.errorMessage = "Some songs stay on \(Device.this) until they're safe in the sync folder and another device knows about them."
+                library.errorMessage = "Some songs stay on \(Device.this) until they've synced and another device knows about them."
             }
         }
     }

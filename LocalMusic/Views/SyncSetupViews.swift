@@ -15,10 +15,10 @@ struct StartSyncView: View {
     var body: some View {
         SetupForm(
             title: "Turn On Sync", isWorking: setup.isWorking,
-            action: SetupAction(title: "Turn On Sync", isEnabled: setup.canStart && sync.folder != nil) { Task { await setup.start() } },
+            action: SetupAction(title: "Turn On Sync", isEnabled: setup.canStart && sync.isPlaceReady) { Task { await setup.start() } },
             onCancel: { dismiss() }
         ) {
-            FolderSection()
+            PlaceSection()
             RecoveryCodeSection(code: setup.code, isSaved: $setup.isSaved)
         }
         .errorAlert($setup.error)
@@ -29,13 +29,18 @@ struct StartSyncView: View {
     }
 }
 
-/// The folder to sync with.
-private struct FolderSection: View {
+/// Where to sync.
+private struct PlaceSection: View {
+    @Environment(SyncStore.self) private var sync
+
     var body: some View {
         Section {
-            SyncFolderRow()
+            SyncPlaceRows()
         } footer: {
-            Text("Choose the same folder on all your devices. Only they can read what LocalMusic puts there.")
+            switch sync.place {
+            case .iCloud: Text("Use the same Apple Account on all your devices. Only they can read what LocalMusic puts there.")
+            case .folder: Text("Choose the same folder on all your devices. Only they can read what LocalMusic puts there.")
+            }
         }
     }
 }
@@ -57,7 +62,7 @@ private struct RecoveryCodeSection: View {
         } header: {
             Text("New recovery code")
         } footer: {
-            Text("Keep it in a password manager or on paper. If you lose all your devices, only this code opens your library. Anyone who has it and your sync folder can read everything.")
+            Text("Keep it in a password manager or on paper. If you lose all your devices, only this code opens your library. Anyone who has it and gets into your iCloud or your sync folder can read everything.")
         }
     }
 }
@@ -75,7 +80,7 @@ struct JoinSyncView: View {
 
     private var action: SetupAction? {
         switch setup.step {
-        case .enterCode: SetupAction(title: "Continue", isEnabled: setup.canContinue && sync.folder != nil) { setup.begin() }
+        case .enterCode: SetupAction(title: "Continue", isEnabled: setup.canContinue && sync.isPlaceReady) { setup.begin() }
         case .confirm: SetupAction(title: "The Numbers Match") { Task { await setup.confirm() } }
         case .looking, .waitingForApproval, .joined: nil
         }
@@ -85,7 +90,7 @@ struct JoinSyncView: View {
         SetupForm(title: "Join Your Other Devices", isWorking: setup.step == .joined, action: action, onCancel: cancel) {
             switch setup.step {
             case .enterCode:
-                FolderSection()
+                PlaceSection()
                 Section {
                     CodeField("Code from your other device", groups: 5, text: $setup.text)
                 } footer: {
@@ -93,7 +98,7 @@ struct JoinSyncView: View {
                 }
                 if setup.hasLibrary { KeepLibrarySection(keepsLibrary: $setup.keepsLibrary) }
             case .looking, .joined:
-                WaitingSection("Looking for the other device…", "Keep the code open on it. This can take a minute when the sync folder is slow.")
+                WaitingSection("Looking for the other device…", "Keep the code open on it. This can take a minute.")
             case .confirm(let number):
                 ConfirmationSection(number: number, question: "Does the other device show the same number?")
             case .waitingForApproval:
@@ -154,7 +159,7 @@ struct AddDeviceView: View {
                 } header: {
                     Text("Code for the new device")
                 } footer: {
-                    Text("On the new device, choose Join Your Other Devices, pick the same sync folder, and type this code. It works for 10 minutes, for one device.")
+                    Text("On the new device, choose Join Your Other Devices, sync through the same \(sync.place == .iCloud ? "Apple Account" : "folder"), and type this code. It works for 10 minutes, for one device.")
                 }
                 WaitingSection("Waiting for the new device…", nil)
             }
@@ -186,7 +191,7 @@ struct RecoverSyncView: View {
 
     private var action: SetupAction {
         if setup.sides.isEmpty {
-            SetupAction(title: "Continue", isEnabled: setup.canLook && sync.folder != nil) { Task { await setup.look() } }
+            SetupAction(title: "Continue", isEnabled: setup.canLook && sync.isPlaceReady) { Task { await setup.look() } }
         } else {
             SetupAction(title: "Recover Library", isEnabled: setup.chosenSide != nil) { Task { await setup.recover() } }
         }
@@ -195,7 +200,7 @@ struct RecoverSyncView: View {
     var body: some View {
         SetupForm(title: "Recover Your Library", isWorking: setup.isWorking, action: action, onCancel: { dismiss() }) {
             if setup.sides.isEmpty {
-                FolderSection()
+                PlaceSection()
                 Section {
                     CodeField("Recovery code", groups: 8, text: $setup.text).disabled(setup.isWorking)
                 } footer: {
@@ -212,7 +217,7 @@ struct RecoverSyncView: View {
             Button("Recover Without Them", role: .destructive) { Task { await setup.recover(acceptingLosses: true) } }
             Button("Wait", role: .cancel) {}
         } message: {
-            Text("The sync folder doesn't show everything your devices wrote. It may still be syncing, so try again later if you can. Otherwise those changes are lost.")
+            Text("Some of what your devices wrote hasn't arrived. Try again later if you can. Otherwise those changes are lost.")
         }
         .onChange(of: setup.report) { _, report in
             guard let report else { return }

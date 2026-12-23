@@ -12,6 +12,47 @@ final class MemorySecrets: SecretStore {
     func remove(_ name: String) throws { values.withLock { $0[name] = nil } }
 }
 
+/// Stands in for iCloud, in memory. Several devices can share one.
+final class MemoryCloud: CloudStore {
+    private struct Content {
+        var objects: [String: Data] = [:]
+        var failure: (any Error)?
+    }
+
+    private let content = Protected(Content())
+
+    /// Makes everything fail until `startAgain`, or until it's set to `nil`.
+    func fail(with error: (any Error)?) { content.withLock { $0.failure = error } }
+    func removeAll() { content.withLock { $0.objects = [:] } }
+    var count: Int { content.withLock { $0.objects.count } }
+
+    private func use<T>(_ body: (inout [String: Data]) throws -> T) throws -> T {
+        try content.withLock { content in
+            if let failure = content.failure { throw failure }
+            return try body(&content.objects)
+        }
+    }
+
+    func list(_ prefix: String) async throws -> [String] { try use { $0.keys.filter { $0.hasPrefix(prefix) } } }
+
+    func get(_ name: String) async throws -> Data {
+        try use { objects in
+            guard let data = objects[name] else { throw ObjectStoreError.notFound(name) }
+            return data
+        }
+    }
+
+    func create(_ name: String, _ data: Data) async throws {
+        try use { objects in
+            guard objects[name] == nil else { throw ObjectStoreError.alreadyExists(name) }
+            objects[name] = data
+        }
+    }
+
+    func delete(_ name: String) async throws { try use { $0[name] = nil } }
+    func startAgain() async throws { fail(with: nil) }
+}
+
 /// A folder for one test, with vaults for several devices that sync through
 /// one folder. It's deleted when the test ends.
 final class TestFolder: Sendable {
@@ -26,7 +67,7 @@ final class TestFolder: Sendable {
 
     /// The vault of the device called `name`.
     func vault(_ name: String = "Phone") throws -> MusicVault {
-        let store = SyncFolderStore()
+        let store = SyncPlaceStore()
         store.use(url.appendingPathComponent("shared"), access: LocalFolderAccess())
         return MusicVault(engine: try SyncEngine(
             app: MusicVault.app, folder: url.appendingPathComponent("device-\(name)"), store: store,

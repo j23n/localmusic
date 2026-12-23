@@ -39,7 +39,7 @@ struct CoordinatedFolderAccess: FolderAccess {
         while parent.path.count > 1 {
             if (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) != nil { return true }
             // Only SyncKit's own folders may be missing.
-            guard parent.path.contains("/" + SyncFolderStore.subfolder) else { return false }
+            guard parent.path.contains("/" + SyncPlaceStore.subfolder) else { return false }
             parent.deleteLastPathComponent()
         }
         return false

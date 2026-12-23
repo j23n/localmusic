@@ -14,8 +14,13 @@ final class SyncStore {
     private(set) var isSyncing = false
     /// Why the last sync failed.
     private(set) var problem: String?
+    /// Where the library syncs. iCloud, unless this build can't use it or the
+    /// person picked a folder.
+    private(set) var place: SyncPlace
     /// The folder the person picked, if it can still be found.
     private(set) var folder: URL?
+    /// What to ask about iCloud before anything syncs again.
+    private var cloudWarning: SyncWarning?
     private(set) var uploadsLeft = 0
     private(set) var downloadsLeft = 0
 
@@ -29,6 +34,7 @@ final class SyncStore {
     }
 
     private enum Key {
+        static let place = "syncPlace"
         static let streams = "downloadsSongsOnlyWhenPlayed"
         static let recoveryCodeChanged = "recoveryCodeChanged"
         static let troubleSince = "syncTroubleSince"
@@ -39,9 +45,10 @@ final class SyncStore {
     /// How often to look for what other devices wrote, while the app is open.
     private static let interval: Duration = .seconds(60)
 
-    /// Where the engine's objects go. The engine is made with it before a
-    /// folder is picked.
-    @ObservationIgnored let store = SyncFolderStore()
+    /// Where the engine's objects go. The engine is made with it before the
+    /// person has chosen a place.
+    @ObservationIgnored let store = SyncPlaceStore()
+    @ObservationIgnored private let cloud: (any CloudStore)?
     @ObservationIgnored private let access: any FolderAccess
     @ObservationIgnored private let bookmark: FolderBookmark
     @ObservationIgnored private let defaults: UserDefaults
@@ -55,12 +62,22 @@ final class SyncStore {
 
     var engine: SyncEngine? { library?.vault?.engine }
 
-    init(access: any FolderAccess = CoordinatedFolderAccess(), bookmark: FolderBookmark = .sync, defaults: UserDefaults = .standard) {
+    /// - Parameter cloud: `nil` when this build can't use iCloud.
+    init(cloud: (any CloudStore)? = CloudAccess.store(), access: any FolderAccess = CoordinatedFolderAccess(),
+         bookmark: FolderBookmark = .sync, defaults: UserDefaults = .standard) {
+        self.cloud = cloud
         self.access = access
         self.bookmark = bookmark
         self.defaults = defaults
         keepsAllSongs = !defaults.bool(forKey: Key.streams)
-        useFolder(bookmark.load())
+        let picked = bookmark.load()
+        // Someone who synced through a folder before there was a choice stays
+        // with it.
+        place = defaults.string(forKey: Key.place).flatMap(SyncPlace.init) ?? (picked == nil && cloud != nil ? .iCloud : .folder)
+        useFolder(picked)
+        store.whenCloudChanges { [weak self] warning in
+            Task { @MainActor in self?.ask(warning) }
+        }
     }
 
     // MARK: - Starting
@@ -87,7 +104,57 @@ final class SyncStore {
         }
     }
 
-    // MARK: - The folder
+    // MARK: - The place
+
+    /// Whether this build can use iCloud.
+    var hasCloud: Bool { cloud != nil }
+
+    /// Whether there is a place to sync through.
+    var isPlaceReady: Bool {
+        switch place {
+        case .iCloud: hasCloud
+        case .folder: folder != nil
+        }
+    }
+
+    /// The library stays in the place it was started in.
+    var canChangePlace: Bool { phase == .off || phase == .removed }
+
+    func choose(_ place: SyncPlace) {
+        guard canChangePlace, place != self.place else { return }
+        setPlace(place)
+        problem = nil
+    }
+
+    private func setPlace(_ place: SyncPlace) {
+        self.place = place
+        defaults.set(place.rawValue, forKey: Key.place)
+        cloudWarning = nil
+        useStore()
+        updateWarnings()
+    }
+
+    private func useStore() {
+        switch place {
+        case .iCloud: store.use(cloud)
+        case .folder: store.use(folder, access: access)
+        }
+    }
+
+    private func ask(_ warning: SyncWarning?) {
+        guard cloudWarning != warning, place == .iCloud else { return }
+        cloudWarning = warning
+        updateWarnings()
+    }
+
+    /// Puts the library back into iCloud after its data was deleted there, or
+    /// into the account that's signed in now. The person asked for it.
+    func startAgainInCloud() async throws {
+        try await cloud?.startAgain()
+        ask(nil)
+        problem = nil
+        await sync()
+    }
 
     /// Call it in the picker's callback.
     func pickFolder(_ url: URL) {
@@ -96,6 +163,7 @@ final class SyncStore {
             return
         }
         useFolder(bookmark.load())
+        setPlace(.folder)
         problem = nil
         requestSync()
     }
@@ -105,7 +173,7 @@ final class SyncStore {
         // Kept open for as long as the app runs.
         _ = url?.startAccessingSecurityScopedResource()
         folder = url
-        store.use(url, access: access)
+        useStore()
     }
 
     // MARK: - Syncing
@@ -120,9 +188,13 @@ final class SyncStore {
     }
 
     func sync() async {
-        guard let engine, folder != nil else { return }
+        guard let engine else { return }
         await refresh()
         guard phase == .on || phase == .catchingUp else { return }
+        guard isPlaceReady else {
+            if place == .iCloud { problem = SyncMessage.noCloud }
+            return
+        }
         guard !isSyncing else {
             // The one that's running may be past what this one is about.
             isWanted = true
@@ -133,6 +205,8 @@ final class SyncStore {
         do {
             await finish(try await engine.sync())
             problem = nil
+            // The old account may be back.
+            ask(nil)
         } catch {
             Log.sync.error("Sync failed: \(error)")
             if !(error is CancellationError) { problem = SyncMessage.text(for: error) }
@@ -167,7 +241,7 @@ final class SyncStore {
     }
 
     private func updateWarnings() {
-        warnings = SyncWarning.all(
+        warnings = (cloudWarning.map { [$0] } ?? []) + SyncWarning.all(
             in: report,
             recoveryCodeChanged: defaults.bool(forKey: Key.recoveryCodeChanged),
             since: defaults.dictionary(forKey: Key.troubleSince) as? [String: Date] ?? [:],
@@ -184,6 +258,13 @@ final class SyncStore {
     func refresh() async {
         guard let engine else { return }
         phase = await engine.phase
+        if phase == .off {
+            // Another build may have chosen iCloud.
+            if place == .iCloud, !hasCloud { setPlace(.folder) }
+        } else {
+            // From now on it stays, whatever a later build would choose.
+            defaults.set(place.rawValue, forKey: Key.place)
+        }
         devices = await engine.devices()
         lastSynced = await engine.lastSynced
     }
@@ -245,8 +326,8 @@ final class SyncStore {
         }
     }
 
-    /// Frees the space of songs on this device. Those that aren't safe in the
-    /// sync folder yet stay.
+    /// Frees the space of songs on this device. Those that haven't safely
+    /// synced yet stay.
     ///
     /// - Returns: how many are gone from this device.
     @discardableResult

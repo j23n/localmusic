@@ -155,5 +155,15 @@ struct ScreenTests {
         try await show(NavigationStack { SyncView() }, sample, "sync-on")
         try await show(AddDeviceView(engine: engine), sample, "sync-add-device")
     }
+
+    @Test func iCloud() async throws {
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model, cloud: MemoryCloud())
+        let engine = try #require(sample.sync.engine)
+        try await show(NavigationStack { SyncView() }, sample, "icloud-off")
+        try await show(StartSyncView(engine: engine), sample, "icloud-start")
+        try await engine.start(savedCode: RecoveryCode())
+        await sample.sync.refresh()
+        try await show(NavigationStack { SyncView() }, sample, "icloud-on")
+    }
 }
 #endif
