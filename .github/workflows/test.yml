@@ -82,6 +82,15 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$TEST_RUNNER_SCREENSHOTS"
+          # The tests may not take pictures of the screen, but this shell may.
+          # They ask for one with a file that holds the number of a window.
+          while sleep 0.2; do
+            for request in "$TEST_RUNNER_SCREENSHOTS"/*.window; do
+              [ -e "$request" ] || continue
+              screencapture -x -o -l"$(cat "$request")" "${request%.window}.png" || true
+              rm "$request"
+            done
+          done &
           xcodebuild test \
             -project LocalMusic.xcodeproj \
             -scheme LocalMusicMac \

@@ -51,6 +51,7 @@ struct WindowTests {
         let defaults = try #require(UserDefaults(suiteName: "WindowTests"))
         let app = AppModel(sync: SyncStore(bookmark: FolderBookmark(key: "none", userDefaults: defaults), defaults: defaults))
         await app.library.open { vault }
+        app.library.sortOption = .title
         app.player.use(vault.engine, artwork: app.library.artwork)
         await app.sync.start(app.library)
         for (name, songs) in [("Morning Coffee", [0, 1, 3, 4, 7]), ("Night Drive", [2, 6]), ("Running", [5, 3, 1, 0])] {
@@ -75,23 +76,34 @@ struct WindowTests {
         window.contentViewController = controller
         window.setContentSize(size)
         window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        defer {
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            window.close()
+        }
         try await Task.sleep(for: .seconds(1.5))
         #expect(controller.view.frame.width > 300)
 
         guard let folder = ProcessInfo.processInfo.environment["SCREENSHOTS"] else { return }
         let file = URL(fileURLWithPath: folder).appendingPathComponent(name + ".png")
-        let capture = Process()
-        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        capture.arguments = ["-x", "-o", "-l\(window.windowNumber)", file.path]
-        try capture.run()
-        while capture.isRunning { try await Task.sleep(for: .milliseconds(50)) }
+        let picture = window.attachedSheet ?? window
+        // test.yml takes the picture, because this app may not. Elsewhere, draw
+        // the window instead. That leaves out what is made of glass.
+        let request = file.deletingPathExtension().appendingPathExtension("window")
+        try Data(String(picture.windowNumber).utf8).write(to: request, options: .atomic)
+        for _ in 0..<50 where FileManager.default.fileExists(atPath: request.path) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try? FileManager.default.removeItem(at: request)
         guard !FileManager.default.fileExists(atPath: file.path) else { return }
-        // Without the permission to record the screen, draw the window
-        // instead. That leaves out blurred backgrounds.
-        guard let view = window.contentView?.superview, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        guard let view = picture.contentView?.superview, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: image)
         try image.representation(using: .png, properties: [:])?.write(to: file)
+    }
+
+    private func showSheet(_ view: some View, _ app: AppModel, _ name: String) async throws {
+        try await show(Color.clear.sheet(isPresented: .constant(true)) {
+            view.environment(app).environment(app.library).environment(app.player).environment(app.sync)
+        }, app, name, size: CGSize(width: 800, height: 600))
     }
 
     private static let large = CGSize(width: 1100, height: 720)
@@ -143,12 +155,12 @@ struct WindowTests {
 
     @Test func sheets() async throws {
         let folder = try TestFolder(), app = try await app(folder)
-        let engine = try #require(app.sync.engine), size = CGSize(width: 440, height: 420)
-        try await show(StartSyncSheet(engine: engine), app, "sheet-start", size: size)
-        try await show(JoinSheet(engine: engine, hasLibrary: true), app, "sheet-join", size: size)
-        try await show(AddTracksSheet(playlist: try #require(app.library.playlists.first).id), app, "sheet-add-tracks", size: CGSize(width: 520, height: 520))
-        try await show(NewPlaylistSheet(), app, "sheet-new-playlist", size: CGSize(width: 360, height: 160))
+        let engine = try #require(app.sync.engine)
+        try await showSheet(StartSyncSheet(engine: engine), app, "sheet-start")
+        try await showSheet(JoinSheet(engine: engine, hasLibrary: true), app, "sheet-join")
+        try await showSheet(AddTracksSheet(playlist: try #require(app.library.playlists.first).id), app, "sheet-add-tracks")
+        try await showSheet(NewPlaylistSheet(), app, "sheet-new-playlist")
         try await engine.start(savedCode: RecoveryCode())
-        try await show(AddDeviceSheet(engine: engine), app, "sheet-add-device", size: size)
+        try await showSheet(AddDeviceSheet(engine: engine), app, "sheet-add-device")
     }
 }
