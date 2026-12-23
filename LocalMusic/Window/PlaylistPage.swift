@@ -91,7 +91,7 @@ struct PlaylistPage: View {
             }
             .dropDestination(for: DraggedSong.self) { place, songs in drop(songs, at: place, in: rows) }
         }
-        .font(.windowTable)
+        .windowTableStyle()
         .contextMenu(forSelectionType: String.self) { ids in
             let chosen = rows.filter { ids.contains($0.id) }
             if !chosen.isEmpty {
@@ -159,7 +159,10 @@ private struct PlaylistHeader: View {
         HStack(spacing: 20) {
             PlaylistMosaic(playlist: playlist, size: 116, cornerRadius: 10)
             VStack(alignment: .leading, spacing: 4) {
+                #if os(macOS)
+                // An iPad has it in the toolbar, as large.
                 Text(playlist.name).font(.title.bold()).lineLimit(2)
+                #endif
                 Text(WindowText.playlistSummary(tracks: playlist.entries.count, elsewhere: elsewhere.count, missing: missing))
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
@@ -167,8 +170,10 @@ private struct PlaylistHeader: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(queue.isEmpty)
                     Button("Add Tracks…", action: onAdd)
+                        .buttonStyle(.bordered)
                     if !elsewhere.isEmpty {
                         Button("Download \(elsewhere.count)") { app.download(elsewhere) }
+                            .buttonStyle(.bordered)
                     }
                 }
                 .controlSize(.large)

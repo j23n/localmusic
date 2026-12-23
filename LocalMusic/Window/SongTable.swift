@@ -22,16 +22,17 @@ extension UTType {
 
 // MARK: - Table
 
-extension Font {
-    #if os(macOS)
-    static let windowTable = body
-    #else
-    /// The body text of an iPad is much larger than that of a Mac.
-    static let windowTable = subheadline
-    #endif
-}
-
 extension View {
+    /// Makes an iPad's table look like a Mac's: smaller text, and headers that
+    /// aren't in the accent color.
+    func windowTableStyle() -> some View {
+        #if os(macOS)
+        self
+        #else
+        font(.subheadline).tint(.primary)
+        #endif
+    }
+
     /// The delete key of a Mac. An iPad has the song's menu.
     func onDeleteKey(perform action: @escaping () -> Void) -> some View {
         #if os(macOS)
@@ -61,6 +62,14 @@ struct TitleCell: View {
     @Environment(LibraryStore.self) private var library
     @State private var isHovering = false
 
+    #if os(macOS)
+    private static let verticalPadding: CGFloat = 3
+    #else
+    /// An iPad's table adds 11 points above and below, and has no setting for
+    /// it. This makes a row as high as on a Mac.
+    private static let verticalPadding: CGFloat = -4
+    #endif
+
     private var isCurrent: Bool { player.currentTrack?.id == track.id }
 
     var body: some View {
@@ -75,12 +84,12 @@ struct TitleCell: View {
             .accessibilityLabel("Play \(track.title)")
             Text(track.title)
                 .fontWeight(.medium)
-                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
                 .lineLimit(1)
                 .help(track.title)
         }
         .opacity(library.isOnDevice(track) ? 1 : 0.5)
-        .padding(.vertical, 3)
+        .padding(.vertical, Self.verticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .onHover { isHovering = $0 }
@@ -111,7 +120,8 @@ struct TextCell: View {
 
     var body: some View {
         Text(text)
-            .foregroundStyle(isSecondary ? .secondary : .primary)
+            // Not `.secondary`, which an iPad's table makes lighter still.
+            .foregroundStyle(isSecondary ? Color.secondary : Color.primary)
             .lineLimit(1)
             .opacity(library.isOnDevice(track) ? 1 : 0.5)
     }
@@ -135,7 +145,7 @@ struct TimeCell: View {
             }
             Text(SongTime.text(track.duration))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }

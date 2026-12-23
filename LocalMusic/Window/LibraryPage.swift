@@ -32,7 +32,7 @@ struct LibraryPage: View {
                 TableRow(track).draggable(DraggedSong(track: track.id))
             }
         }
-        .font(.windowTable)
+        .windowTableStyle()
         .contextMenu(forSelectionType: EntityID.self) { ids in
             let chosen = tracks.filter { ids.contains($0.id) }
             SongMenu(tracks: chosen) { if let first = chosen.first { play(first, in: tracks) } }

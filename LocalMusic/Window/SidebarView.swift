@@ -8,12 +8,12 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var app = app
         List(selection: $app.page) {
-            Label("Library", systemImage: "music.note.list").tag(AppModel.Page.library)
-            Label("Now Playing", systemImage: "play.circle").tag(AppModel.Page.nowPlaying)
+            Label("Library", systemImage: "music.note.list").tag(AppModel.Page.library).sidebarRow()
+            Label("Now Playing", systemImage: "play.circle").tag(AppModel.Page.nowPlaying).sidebarRow()
 
             Section {
                 ForEach(library.playlists) { playlist in
-                    PlaylistRow(playlist: playlist).tag(AppModel.Page.playlist(playlist.id))
+                    PlaylistRow(playlist: playlist).tag(AppModel.Page.playlist(playlist.id)).sidebarRow()
                 }
             } header: {
                 HStack {
@@ -30,11 +30,21 @@ struct SidebarView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { SyncStatusView() }
         #else
         .safeAreaBar(edge: .bottom, spacing: 0) { SyncStatusView() }
-        .navigationTitle("LocalMusic")
-        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { SettingsButton { app.sheet = .settings } }
         }
+        #endif
+    }
+}
+
+private extension View {
+    /// Keeps the rows as low as a finger allows, which is lower than the
+    /// system's.
+    func sidebarRow() -> some View {
+        #if os(macOS)
+        self
+        #else
+        listRowInsets(.vertical, 6)
         #endif
     }
 }

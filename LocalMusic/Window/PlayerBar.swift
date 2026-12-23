@@ -31,8 +31,6 @@ struct PlayerBar: View {
                 .frame(minWidth: 140, idealWidth: 260, maxWidth: 300, alignment: .leading)
             transport
             SeekBar()
-            RoutePicker()
-                .frame(width: Self.buttonSize, height: Self.buttonSize)
             #endif
         }
         .padding(.horizontal, 20)
