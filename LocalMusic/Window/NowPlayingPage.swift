@@ -7,22 +7,13 @@ struct NowPlayingPage: View {
     @State private var lyrics: TrackLyrics?
     @State private var color = Color.gray
 
-    #if os(macOS)
-    private static let hint = "Double-click a track in your library to play it."
-    #else
-    private static let hint = "Tap a track in your library to play it."
-    #endif
-
     var body: some View {
         Group {
             if let track = player.currentTrack {
                 page(track)
                     .task(id: track.id) { await load(track) }
             } else {
-                ContentUnavailableView(
-                    "Nothing Playing", systemImage: "play.circle",
-                    description: Text(Self.hint)
-                )
+                NothingPlayingView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -114,6 +105,15 @@ struct NowPlayingPage: View {
         var average: CGColor?
         if let artwork = track.artwork { average = await library.artwork?.averageColor(of: artwork) }
         if !Task.isCancelled { color = average.map { Color(cgColor: $0) } ?? .gray }
+    }
+}
+
+struct NothingPlayingView: View {
+    var body: some View {
+        ContentUnavailableView(
+            "Nothing Playing", systemImage: "play.circle",
+            description: Text("Choose a track in your library to play it.")
+        )
     }
 }
 

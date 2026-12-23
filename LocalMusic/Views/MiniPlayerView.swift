@@ -11,17 +11,6 @@ struct MiniPlayerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Progress bar
-            GeometryReader { geo in
-                Capsule()
-                    .fill(Color.accentColor)
-                    .frame(width: geo.size.width * progress, height: 2)
-                    .animation(.linear(duration: 0.5), value: progress)
-            }
-            .frame(height: 2)
-            // Between the rounded corners.
-            .padding(.horizontal, 14)
-
             HStack(spacing: 12) {
                 ArtworkView(
                     artwork: player.currentTrack?.artwork,
@@ -70,7 +59,19 @@ struct MiniPlayerView: View {
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 20)
-            .padding(.vertical, 10)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+
+            // Progress bar
+            GeometryReader { geo in
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: geo.size.width * progress, height: 2)
+                    .animation(.linear(duration: 0.5), value: progress)
+            }
+            .frame(height: 2)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
         }
         .background(.bar, in: RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.08), radius: 12, y: 4)

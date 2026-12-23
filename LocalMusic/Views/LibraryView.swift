@@ -94,6 +94,7 @@ struct LibraryView: View {
                             .font(.caption)
                             .fontWeight(.semibold)
                             .foregroundStyle(.primary)
+                            .listRowInsets(.vertical, 4)
                     }
                 }
             }

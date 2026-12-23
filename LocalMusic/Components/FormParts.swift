@@ -28,7 +28,7 @@ struct ActionRow: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(button)
-                Text(detail).font(.caption).foregroundStyle(Color.secondary)
+                Text(detail).font(.subheadline).foregroundStyle(Color.secondary)
             }
         }
         .accessibilityLabel(button)
