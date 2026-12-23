@@ -37,8 +37,9 @@ struct SettingsView: View {
     /// What the tab usually needs. Its form scrolls when it needs more.
     private var height: CGFloat {
         switch app.settingsTab {
-        case .sync: sync.phase == .off || sync.phase == .removed ? 420 : 580
-        case .library, .about, .all: 470
+        case .sync: sync.phase == .off || sync.phase == .removed ? 330 : 480
+        case .about: 410
+        case .library, .all: 370
         }
     }
     #else
