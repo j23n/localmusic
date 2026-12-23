@@ -46,6 +46,7 @@ struct MiniPlayerView: View {
                     Image(systemName: "backward.fill")
                         .font(.body)
                 }
+                .accessibilityLabel("Previous")
 
                 Button {
                     player.togglePlayPause()
@@ -56,6 +57,7 @@ struct MiniPlayerView: View {
                         .opacity(player.isDownloading ? 0 : 1)
                         .overlay { if player.isDownloading { ProgressView() } }
                 }
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 .disabled(player.isDownloading)
                 .padding(.horizontal, 4)
 
@@ -63,12 +65,14 @@ struct MiniPlayerView: View {
                     Image(systemName: "forward.fill")
                         .font(.body)
                 }
+                .accessibilityLabel("Next")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
         }
         .background(.bar, in: RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+        .frame(maxWidth: 640)
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
         .contentShape(Rectangle())
