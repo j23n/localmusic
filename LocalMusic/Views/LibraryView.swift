@@ -12,7 +12,7 @@ struct LibraryView: View {
         @Bindable var library = library
         NavigationStack {
             trackListView
-                .searchable(text: $library.searchText, prompt: "Search by title, artist, or album")
+                .pageSearch(text: $library.searchText, prompt: "Search by title, artist, or album")
                 .refreshable { await sync.sync() }
                 .navigationTitle("Library")
                 .toolbar {

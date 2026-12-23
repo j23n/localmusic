@@ -72,9 +72,26 @@ extension View {
     /// The size of a sheet with a list. Only a Mac's sheets need one.
     func listSheetSize() -> some View {
         #if os(macOS)
-        frame(width: 520, height: 480)
+        frame(width: 520, height: 420)
         #else
         self
+        #endif
+    }
+
+    /// Search for a page in a narrow window or a sheet. A Mac's toolbar has no
+    /// room for it there, so it's above the content.
+    func pageSearch(text: Binding<String>, prompt: String) -> some View {
+        #if os(macOS)
+        safeAreaInset(edge: .top, spacing: 0) {
+            TextField("Search", text: text, prompt: Text(prompt))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.bar)
+        }
+        #else
+        searchable(text: text, prompt: Text(prompt))
         #endif
     }
 

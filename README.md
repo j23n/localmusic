@@ -50,7 +50,7 @@ After you change a file's tags, importing it adds it as another song, because a 
 
 ## Architecture
 
-One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides the layout: from 700 points, a sidebar, tables and a player bar (`LibraryWindow`), and below that, tabs (`MainTabs`). An iPhone always has tabs. Settings, sync and the first screen are the same everywhere. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
+One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides the layout: from 780 points, a sidebar, tables and a player bar (`LibraryWindow`), and below that, tabs (`MainTabs`). An iPhone always has tabs. Settings, sync and the first screen are the same everywhere. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
 
 ```mermaid
 flowchart LR

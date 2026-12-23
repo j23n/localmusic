@@ -305,7 +305,7 @@ struct AddTracksSheet: View {
                 }
             }
             .denseList()
-            .searchable(text: $searchDraft, prompt: "Search library")
+            .pageSearch(text: $searchDraft, prompt: "Search library")
             .onChange(of: searchDraft) { _, newValue in
                 debounceTask?.cancel()
                 debounceTask = Task {

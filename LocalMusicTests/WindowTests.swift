@@ -98,7 +98,7 @@ struct WindowTests {
         app.player.currentTrack = app.library.displayTracks[3]
         try await show(AppWindow(app: app) { _ in }, app, "library", size: Self.large)
         try await show(AppWindow(app: app) { _ in }, app, "library-dark", size: Self.large, isDark: true)
-        try await show(AppWindow(app: app) { _ in }, app, "library-small", size: CGSize(width: 720, height: 480))
+        try await show(AppWindow(app: app) { _ in }, app, "library-small", size: CGSize(width: 780, height: 480))
     }
 
     /// A narrow window has tabs, as on an iPhone.

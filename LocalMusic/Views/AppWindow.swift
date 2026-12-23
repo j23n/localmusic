@@ -17,7 +17,7 @@ struct AppWindow: View {
     @State private var importSummary: String?
 
     /// What the sidebar and a table with its four columns need.
-    static let wideWidth: CGFloat = 700
+    static let wideWidth: CGFloat = 780
 
     init(app: AppModel, onRetry: @escaping (_ startingOver: Bool) async -> Void) {
         _app = State(initialValue: app)

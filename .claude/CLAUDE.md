@@ -16,7 +16,7 @@ Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 wi
 
 ## Architecture
 
-One SwiftUI app, with one target for Mac, iPhone and iPad. `AppWindow` picks the layout by the window's size, never by the device: a sidebar, tables and a player bar from 700 points (`Window/LibraryWindow`), and three tabs below that and on an iPhone on its side (`Views/MainTabs`). State lives in `@Observable` stores injected via `@Environment(_:)`.
+One SwiftUI app, with one target for Mac, iPhone and iPad. `AppWindow` picks the layout by the window's size, never by the device: a sidebar, tables and a player bar from 780 points (`Window/LibraryWindow`), and three tabs below that and on an iPhone on its side (`Views/MainTabs`). State lives in `@Observable` stores injected via `@Environment(_:)`.
 
 ```
 LocalMusic/

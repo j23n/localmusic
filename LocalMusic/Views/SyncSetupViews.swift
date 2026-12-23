@@ -48,8 +48,11 @@ private struct RecoveryCodeSection: View {
     var body: some View {
         Section {
             CodeText(code.groups)
-            Button("Copy Code") { Clipboard.copy(code.text) }
-            ShareLink("Save Code…", item: "LocalMusic recovery code: \(code.text)")
+            HStack {
+                Button("Copy Code") { Clipboard.copy(code.text) }
+                ShareLink("Save Code…", item: "LocalMusic recovery code: \(code.text)")
+            }
+            .buttonStyle(.bordered)
             Toggle("I've saved this code", isOn: $isSaved)
         } header: {
             Text("New recovery code")

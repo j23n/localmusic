@@ -31,6 +31,15 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .toggleStyle(.switch)
+        .frame(width: 560, height: height)
+    }
+
+    /// What the tab usually needs. Its form scrolls when it needs more.
+    private var height: CGFloat {
+        switch app.settingsTab {
+        case .sync: sync.phase == .off || sync.phase == .removed ? 420 : 580
+        case .library, .about, .all: 470
+        }
     }
     #else
     private var content: some View {

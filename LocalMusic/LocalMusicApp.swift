@@ -34,7 +34,6 @@ struct LocalMusicApp: App {
 
         Settings {
             SettingsView()
-                .frame(width: 560, height: 620)
                 .stores(of: app)
         }
         #else
