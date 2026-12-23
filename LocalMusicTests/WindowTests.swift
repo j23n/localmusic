@@ -136,13 +136,16 @@ struct WindowTests {
     }
 
     @Test func settings() async throws {
-        let folder = try TestFolder(), app = try await app(folder)
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
+        let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
         let size = CGSize(width: 560, height: 620)
         try await show(SettingsView(), app, "settings-sync-off", size: size)
         let engine = try #require(app.sync.engine)
         try await engine.start(savedCode: RecoveryCode())
         await app.sync.refresh()
         try await show(SettingsView(), app, "settings-sync", size: size)
+        try await sample.returnPlaylist(folder)
+        try await show(SettingsView(), app, "settings-returned", size: size)
         app.settingsTab = .library
         try await show(SettingsView(), app, "settings-library", size: size)
         app.settingsTab = .about
