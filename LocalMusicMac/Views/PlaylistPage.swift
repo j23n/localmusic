@@ -183,10 +183,14 @@ struct AddTracksSheet: View {
     @Environment(LibraryStore.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var tracks: [Track] = []
     @State private var chosen: Set<EntityID> = []
 
+    private func byTitle(_ tracks: [Track]) -> [Track] {
+        tracks.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
     var body: some View {
-        let tracks = library.searchTracks(query: query)
         VStack(spacing: 0) {
             TextField("Search", text: $query, prompt: Text("Title, artist, or album"))
                 .textFieldStyle(.roundedBorder)
@@ -213,15 +217,16 @@ struct AddTracksSheet: View {
                 }
                 .toggleStyle(.checkbox)
             }
-            .overlay { if tracks.isEmpty { ContentUnavailableView.search(text: query) } }
+            .overlay { if tracks.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) } }
         }
+        .task(id: query) { tracks = byTitle(library.searchTracks(query: query)) }
         .frame(width: 520, height: 520)
         .navigationTitle("Add Tracks")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(chosen.isEmpty ? "Add" : "Add \(chosen.count)") {
-                    library.add(library.tracks.filter { chosen.contains($0.id) }.map(\.id), to: playlist)
+                    library.add(byTitle(library.tracks.filter { chosen.contains($0.id) }).map(\.id), to: playlist)
                     dismiss()
                 }
                 .disabled(chosen.isEmpty)
