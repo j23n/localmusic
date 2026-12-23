@@ -35,6 +35,7 @@ struct AddTracksSheet: View {
                     }
                 }
                 .toggleStyle(.checkbox)
+                .environment(library)
             }
             .overlay { if tracks.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) } }
         }

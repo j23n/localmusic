@@ -17,14 +17,14 @@ struct LibraryPage: View {
         let tracks = tracks
         Table(of: Track.self, selection: $selection, sortOrder: $order) {
             TableColumn("Title", value: \.title) { track in
-                TitleCell(track: track) { play(track, in: tracks) }
+                TitleCell(track: track) { play(track, in: tracks) }.stores(of: app)
             }
             .width(min: 180, ideal: 190)
-            TableColumn("Artist", value: \.artist) { TextCell(text: $0.artist, track: $0) }
+            TableColumn("Artist", value: \.artist) { TextCell(text: $0.artist, track: $0).stores(of: app) }
                 .width(min: 90, ideal: 130)
-            TableColumn("Album", value: \.album) { TextCell(text: $0.album, track: $0, isSecondary: true) }
+            TableColumn("Album", value: \.album) { TextCell(text: $0.album, track: $0, isSecondary: true).stores(of: app) }
                 .width(min: 90, ideal: 130)
-            TableColumn("Time", value: \.duration) { TimeCell(track: $0) }
+            TableColumn("Time", value: \.duration) { TimeCell(track: $0).stores(of: app) }
                 .width(min: 80, ideal: 80, max: 120)
                 .alignment(.trailing)
         } rows: {
@@ -36,6 +36,7 @@ struct LibraryPage: View {
         .contextMenu(forSelectionType: EntityID.self) { ids in
             let chosen = tracks.filter { ids.contains($0.id) }
             SongMenu(tracks: chosen) { if let first = chosen.first { play(first, in: tracks) } }
+                .stores(of: app)
         } primaryAction: { ids in
             if let first = tracks.first(where: { ids.contains($0.id) }) { play(first, in: tracks) }
         }

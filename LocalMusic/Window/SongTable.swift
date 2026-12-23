@@ -23,6 +23,13 @@ extension UTType {
 // MARK: - Table
 
 extension View {
+    /// Hands the app's stores to a cell or a menu of a table. A Mac's table can
+    /// make its cells without the environment of the page, and then a cell that
+    /// asks for a store stops the app.
+    func stores(of app: AppModel) -> some View {
+        environment(app).environment(app.library).environment(app.player).environment(app.sync)
+    }
+
     /// Makes an iPad's table look like a Mac's: smaller text, and headers that
     /// aren't in the accent color.
     func windowTableStyle() -> some View {

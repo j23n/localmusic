@@ -63,7 +63,7 @@ struct PlaylistPage: View {
         Table(of: Row.self, selection: $selection) {
             TableColumn("Title") { row in
                 if let track = row.track {
-                    TitleCell(track: track) { app.play(row.queueIndex, of: queue) }
+                    TitleCell(track: track) { app.play(row.queueIndex, of: queue) }.stores(of: app)
                 } else {
                     Label("Song not in your library", systemImage: "questionmark.square.dashed")
                         .foregroundStyle(.secondary)
@@ -72,15 +72,15 @@ struct PlaylistPage: View {
             }
             .width(min: 180, ideal: 190)
             TableColumn("Artist") { row in
-                if let track = row.track { TextCell(text: track.artist, track: track) }
+                if let track = row.track { TextCell(text: track.artist, track: track).stores(of: app) }
             }
             .width(min: 90, ideal: 130)
             TableColumn("Album") { row in
-                if let track = row.track { TextCell(text: track.album, track: track, isSecondary: true) }
+                if let track = row.track { TextCell(text: track.album, track: track, isSecondary: true).stores(of: app) }
             }
             .width(min: 90, ideal: 130)
             TableColumn("Time") { row in
-                if let track = row.track { TimeCell(track: track) }
+                if let track = row.track { TimeCell(track: track).stores(of: app) }
             }
             .width(min: 80, ideal: 80, max: 120)
             .alignment(.trailing)
@@ -97,6 +97,7 @@ struct PlaylistPage: View {
                 SongMenu(tracks: chosen.compactMap(\.track), onRemove: { library.removeEntries(ids, from: id) }) {
                     play(ids, in: rows, queue)
                 }
+                .stores(of: app)
             }
         } primaryAction: { ids in
             play(ids, in: rows, queue)

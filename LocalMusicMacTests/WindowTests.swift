@@ -52,6 +52,38 @@ struct WindowTests {
         try image.representation(using: .png, properties: [:])?.write(to: file)
     }
 
+    /// The first import replaces the welcome screen with the tables, while the
+    /// window shows an alert.
+    @Test func firstImport() async throws {
+        let folder = try TestFolder(), vault = try folder.vault(), suite = "LocalMusicTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = AppModel(library: LibraryStore(folderBookmark: FolderBookmark(key: "music", userDefaults: defaults)))
+        await app.library.open { vault }
+        for pitch in 1...12 { try folder.file("music/Song \(pitch).wav", wav(seconds: 1, pitch: Double(pitch * 100))) }
+        try folder.file("music/Mix.m3u8", Data("Song 1.wav\nSong 2.wav\n".utf8))
+
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: Self.large), styleMask: [.titled, .resizable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: MainWindow()
+            .environment(app).environment(app.library).environment(app.player).environment(app.sync))
+        window.setContentSize(Self.large)
+        window.makeKeyAndOrderFront(nil)
+        defer {
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            window.close()
+        }
+        try await Task.sleep(for: .seconds(1))
+        app.library.importSongs(from: folder.url.appendingPathComponent("music"))
+        for _ in 0..<100 where window.attachedSheet == nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(window.attachedSheet != nil)
+        #expect(app.library.tracks.count == 12)
+        try await Task.sleep(for: .seconds(1.5))
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        try await Task.sleep(for: .seconds(1))
+    }
+
     private func showSheet(_ view: some View, _ app: AppModel, _ name: String) async throws {
         try await show(Color.clear.sheet(isPresented: .constant(true)) {
             view.environment(app).environment(app.library).environment(app.player).environment(app.sync)

@@ -13,7 +13,7 @@ struct SidebarView: View {
 
             Section {
                 ForEach(library.playlists) { playlist in
-                    PlaylistRow(playlist: playlist).tag(AppModel.Page.playlist(playlist.id)).sidebarRow()
+                    PlaylistRow(playlist: playlist).stores(of: app).tag(AppModel.Page.playlist(playlist.id)).sidebarRow()
                 }
             } header: {
                 HStack {
