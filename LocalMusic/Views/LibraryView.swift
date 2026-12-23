@@ -217,7 +217,7 @@ struct LibraryView: View {
                         .fontWeight(.medium)
                         .textCase(.uppercase)
                         .tracking(0.5)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                 }
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
