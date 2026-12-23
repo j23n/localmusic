@@ -27,6 +27,10 @@ enum SyncWarning: Hashable, Identifiable, Sendable {
     case needsNewerApp
     /// Playlists that devices made too big together.
     case tooLarge(count: Int)
+    /// A playlist that was deleted, but that `device` changed before it knew,
+    /// or a song that was deleted and that `device` added again. It stays.
+    /// Several songs only when there are many.
+    case returned([EntityID], names: [String], device: String)
     /// Synced objects that stay damaged.
     case damaged(count: Int)
     /// A device whose changes don't arrive.
@@ -37,7 +41,7 @@ enum SyncWarning: Hashable, Identifiable, Sendable {
     /// The ID of the device that it's about, if there is one.
     var device: String? {
         switch self {
-        case .held(let device), .quiet(let device), .behind(let device): device
+        case .held(let device), .quiet(let device), .behind(let device), .returned(_, _, let device): device
         default: nil
         }
     }
@@ -75,6 +79,26 @@ enum SyncWarning: Hashable, Identifiable, Sendable {
         if damaged > 0 { result.append(.damaged(count: damaged)) }
         result += report.behind.union(report.waitingFor).filter(lasted(behindAfter)).sorted().map { .behind(device: $0) }
         return result
+    }
+
+    /// More songs than this from one device share a warning.
+    static let mostReturnedSongs = 3
+
+    /// A song or playlist that came back, and the device that changed it.
+    struct Returned {
+        let id: EntityID
+        let name: String
+        let device: String
+    }
+
+    static func ofReturned(_ items: [Returned]) -> [SyncWarning] {
+        let sorted = items.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        var groups = sorted.filter { $0.id.kind == Playlist.kind }.map { [$0] }
+        let songs = Dictionary(grouping: sorted.filter { $0.id.kind == Track.kind }, by: \.device)
+        for (_, songs) in songs.sorted(by: { $0.key < $1.key }) {
+            groups += songs.count > mostReturnedSongs ? [songs] : songs.map { [$0] }
+        }
+        return groups.map { .returned($0.map(\.id), names: $0.map(\.name), device: $0[0].device) }
     }
 
     /// `since` after another report: what's new starts now, and what's over

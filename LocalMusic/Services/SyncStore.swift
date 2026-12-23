@@ -38,6 +38,7 @@ final class SyncStore {
         static let streams = "downloadsSongsOnlyWhenPlayed"
         static let recoveryCodeChanged = "recoveryCodeChanged"
         static let troubleSince = "syncTroubleSince"
+        static let returned = "returnedEntities"
     }
 
     /// How long to wait after an edit, for the next one.
@@ -85,7 +86,11 @@ final class SyncStore {
     /// Call once the library is open.
     func start(_ library: LibraryStore) async {
         self.library = library
-        library.onEdit = { [weak self] in self?.requestSync() }
+        library.onEdit = { [weak self] in
+            // It may have deleted something that a warning is about.
+            self?.updateWarnings()
+            self?.requestSync()
+        }
         // The library has just been read, with whatever arrived before the
         // app was stopped.
         if let engine, let report = try? await engine.unhandledChanges() { await finish(report) }
@@ -232,6 +237,7 @@ final class SyncStore {
         if report.recoveryCodeChanged { defaults.set(true, forKey: Key.recoveryCodeChanged) }
         do {
             try await library?.apply(report.changed)
+            try await noteReturned(report.revived)
             try await engine?.handled(report)
         } catch {
             // They come again with the next report.
@@ -240,13 +246,48 @@ final class SyncStore {
         updateWarnings()
     }
 
+    /// Remembers what came back, because `handled` forgets it and the person
+    /// may not have seen it yet.
+    private func noteReturned(_ revived: Set<EntityID>) async throws {
+        guard let engine, let library else { return }
+        var returned = self.returned
+        for id in revived {
+            if let revival = try await engine.revival(of: id) { returned[id.description] = revival.editedOn }
+        }
+        // What was deleted again needs no warning any more.
+        self.returned = returned.filter { EntityID($0.key).flatMap { library.name(of: $0) } != nil }
+    }
+
+    /// The device that changed each song or playlist that came back, by its
+    /// ID, until the person has seen it.
+    private var returned: [String: String] {
+        get { defaults.dictionary(forKey: Key.returned) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: Key.returned) }
+    }
+
+    func dismissReturned(_ ids: [EntityID]) {
+        returned = returned.filter { id, _ in !ids.contains { $0.description == id } }
+        updateWarnings()
+    }
+
+    func deleteReturned(_ ids: [EntityID]) {
+        let songs = ids.filter { $0.kind == Track.kind }, playlists = ids.filter { $0.kind == Playlist.kind }
+        if !songs.isEmpty { library?.deleteSongs(Set(songs)) }
+        if !playlists.isEmpty { library?.deletePlaylists(Set(playlists)) }
+        dismissReturned(ids)
+    }
+
     private func updateWarnings() {
+        let items = returned.compactMap { text, device -> SyncWarning.Returned? in
+            guard let id = EntityID(text), let name = library?.name(of: id) else { return nil }
+            return SyncWarning.Returned(id: id, name: name, device: device)
+        }
         warnings = (cloudWarning.map { [$0] } ?? []) + SyncWarning.all(
             in: report,
             recoveryCodeChanged: defaults.bool(forKey: Key.recoveryCodeChanged),
             since: defaults.dictionary(forKey: Key.troubleSince) as? [String: Date] ?? [:],
             now: Date()
-        )
+        ) + SyncWarning.ofReturned(items)
     }
 
     func dismissRecoveryCodeWarning() {

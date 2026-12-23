@@ -242,6 +242,9 @@ private struct WarningRow: View {
                 case .held(let device):
                     Button("Remove It", role: .destructive) { onRemove(device) }
                     Button("Keep It") { run { try await sync.trust(device) } }
+                case .returned(let ids, _, _):
+                    Button(ids.count == 1 ? "Delete It" : "Delete Them", role: .destructive) { sync.deleteReturned(ids) }
+                    Button("OK") { sync.dismissReturned(ids) }
                 case .quiet(let device):
                     Button("Remove It", role: .destructive) { onRemove(device) }
                 case .leftOut, .otherVault, .needsNewerApp, .tooLarge, .damaged, .behind:
