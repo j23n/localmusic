@@ -27,7 +27,7 @@ struct ScreenTests {
         }
         try await Task.sleep(for: .seconds(1.5))
         if scrollsToEnd {
-            let list = try #require(list(in: window))
+            let list = try #require(firstList(in: window))
             let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
             list.contentOffset.y = max(end, -list.adjustedContentInset.top)
             try await Task.sleep(for: .seconds(0.5))
@@ -38,8 +38,8 @@ struct ScreenTests {
         Attachment.record(try #require(picture.pngData()), named: "\(name).png")
     }
 
-    private func list(in view: UIView) -> UICollectionView? {
-        (view as? UICollectionView) ?? view.subviews.lazy.compactMap { list(in: $0) }.first
+    private func firstList(in view: UIView) -> UICollectionView? {
+        (view as? UICollectionView) ?? view.subviews.lazy.compactMap { firstList(in: $0) }.first
     }
 
     /// An iPhone on its side has other size classes too. LocalMusicUITests
