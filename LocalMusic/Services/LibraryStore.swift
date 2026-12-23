@@ -312,8 +312,8 @@ final class LibraryStore {
         }
         let task = Task {
             try await FolderImporter(vault: vault).run(folder) { progress in
-                Task { @MainActor [weak self] in
-                    if self?.isImporting == true { self?.importProgress = progress }
+                Task { @MainActor in
+                    if self.isImporting { self.importProgress = progress }
                 }
             }
         }
