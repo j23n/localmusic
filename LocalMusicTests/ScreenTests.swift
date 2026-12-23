@@ -11,7 +11,8 @@ import UIKit
 @MainActor
 @Suite(.serialized)
 struct ScreenTests {
-    private func show(_ view: some View, _ sample: SampleLibrary, _ name: String, isDark: Bool = false, isWide: Bool = false) async throws {
+    private func show(_ view: some View, _ sample: SampleLibrary, _ name: String, isDark: Bool = false, isWide: Bool = false,
+                      scrollsToEnd: Bool = false) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         // As if the device was on its side. A test can't turn it.
@@ -25,10 +26,20 @@ struct ScreenTests {
             window.rootViewController = nil
         }
         try await Task.sleep(for: .seconds(1.5))
+        if scrollsToEnd {
+            let list = try #require(firstList(in: window))
+            let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+            list.contentOffset.y = max(end, -list.adjustedContentInset.top)
+            try await Task.sleep(for: .seconds(0.5))
+        }
         let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         Attachment.record(try #require(picture.pngData()), named: "\(name).png")
+    }
+
+    private func firstList(in view: UIView) -> UICollectionView? {
+        (view as? UICollectionView) ?? view.subviews.lazy.compactMap { firstList(in: $0) }.first
     }
 
     /// An iPhone on its side has other size classes too. LocalMusicUITests
@@ -42,6 +53,7 @@ struct ScreenTests {
         try await show(tabs(.library), sample, "library")
         sample.showSong(3, at: 80)
         try await show(tabs(.library), sample, "library-playing")
+        try await show(tabs(.library), sample, "library-end", scrollsToEnd: true)
         try await show(tabs(.library), sample, "library-dark", isDark: true)
         if isPad { try await show(tabs(.library), sample, "library-wide", isWide: true) }
     }
@@ -64,7 +76,8 @@ struct ScreenTests {
         let playlist = try #require(sample.library.playlists.first)
         try await show(tabs(.playlists), sample, "playlists")
         try await show(NavigationStack { PlaylistDetailView(id: playlist.id) }, sample, "playlist")
-        try await show(AddTracksSheet(id: playlist.id), sample, "add-tracks")
+        let sheet = Color.clear.sheet(isPresented: .constant(true)) { AddTracksSheet(id: playlist.id) }
+        try await show(sheet, sample, "add-tracks")
     }
 
     @Test func welcome() async throws {

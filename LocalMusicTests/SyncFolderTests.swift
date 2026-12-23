@@ -37,6 +37,28 @@ struct SyncFolderTests {
         await #expect(throws: ObjectStoreError.self) { try await store.list("log/") }
     }
 
+    /// Someone else's coordinated access can go on for any time.
+    @Test func createFile_givesUpOnAFileInUse() async throws {
+        let folder = try TestFolder(), url = folder.url.appendingPathComponent("1")
+        let isHeld = DispatchSemaphore(value: 0), isDone = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: [], error: nil) { _ in
+                isHeld.signal()
+                isDone.wait()
+            }
+        }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                isHeld.wait()
+                continuation.resume()
+            }
+        }
+        let access = CoordinatedFolderAccess(lockPatience: 0.5)
+        await #expect(throws: (any Error).self) { try await access.createFile(at: url, with: Data("one".utf8)) }
+        isDone.signal()
+        #expect(try await access.createFile(at: url, with: Data("one".utf8)))
+    }
+
     @Test func store_canBePickedItself() async throws {
         let folder = try TestFolder(), store = SyncFolderStore()
         store.use(folder.url, access: CoordinatedFolderAccess())

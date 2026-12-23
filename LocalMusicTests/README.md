@@ -45,7 +45,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `ArtworkCacheTests.swift` | memory cache, scaling, missing pictures |
 | `PlaybackQueueTests.swift` | Queue/shuffle/repeat state machine; `Action` dispatch |
 | `TrackTests.swift` | `RepeatMode` raw values, `TrackLyrics` Codable |
-| `HelpersTests.swift` | `Collection[safe:]`, `SyncedLyricsView.activeIndex` binary search |
+| `HelpersTests.swift` | `Collection[safe:]`, `SongTime`, `SyncedLyricsView.activeIndex` binary search |
 
 ## Refactor seams
 

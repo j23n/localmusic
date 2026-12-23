@@ -7,6 +7,8 @@ struct ArtworkView: View {
     let pointSize: CGFloat
     var fullResolution: Bool = false
     var placeholderIcon: String = "music.note"
+    /// Off when something else is drawn on the artwork.
+    var showsPlaceholderIcon = true
 
     @Environment(LibraryStore.self) private var library
     @Environment(\.displayScale) private var displayScale
@@ -35,6 +37,7 @@ struct ArtworkView: View {
                     Image(systemName: placeholderIcon)
                         .font(.body)
                         .foregroundStyle(Color(white: 0.55))
+                        .opacity(showsPlaceholderIcon ? 1 : 0)
                 }
             }
         }

@@ -1,5 +1,4 @@
 import SwiftUI
-import SyncKit
 
 struct PlaylistsView: View {
     // Doesn't observe `AudioPlayerManager` for the same reason as `LibraryView`:
@@ -22,7 +21,7 @@ struct PlaylistsView: View {
                                 playlistRow(playlist)
                             }
                             .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                            .listRowInsets(.vertical, 0)
                         }
                         .onDelete { offsets in
                             library.deletePlaylists(at: offsets)
@@ -82,9 +81,7 @@ struct PlaylistsView: View {
     @ViewBuilder
     private func playlistRow(_ playlist: Playlist) -> some View {
         HStack(spacing: 14) {
-            PlaylistMosaicView(entries: playlist.entries)
-                .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+            PlaylistMosaic(playlist: playlist, size: 52, cornerRadius: 10)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(playlist.name)
@@ -96,69 +93,5 @@ struct PlaylistsView: View {
             }
         }
         .padding(.vertical, 2)
-    }
-}
-
-// MARK: - Playlist Mosaic Thumbnail
-
-struct PlaylistMosaicView: View {
-    let entries: [Playlist.Entry]
-    @Environment(LibraryStore.self) private var library
-
-    /// Artwork of the first four songs that have some.
-    private var artwork: [BlobReference] {
-        var result: [BlobReference] = []
-        for entry in entries {
-            if result.count >= 4 { break }
-            if let artwork = library.track(entry.track)?.artwork { result.append(artwork) }
-        }
-        return result
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            let half = geo.size.width / 2
-            let artwork = artwork
-            if artwork.isEmpty {
-                ZStack {
-                    Color(white: 0.85).opacity(0.5)
-                    Image(systemName: "music.note.list")
-                        .font(.body)
-                        .foregroundStyle(Color(white: 0.55))
-                }
-            } else if artwork.count == 1 {
-                ArtworkView(artwork: artwork[0], pointSize: geo.size.width)
-            } else {
-                let grid = padded(artwork, to: 4)
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
-                        cell(grid[0], side: half)
-                        cell(grid[1], side: half)
-                    }
-                    HStack(spacing: 0) {
-                        cell(grid[2], side: half)
-                        cell(grid[3], side: half)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func cell(_ artwork: BlobReference?, side: CGFloat) -> some View {
-        if let artwork {
-            ArtworkView(artwork: artwork, pointSize: side)
-                .frame(width: side, height: side)
-                .clipped()
-        } else {
-            Color(white: 0.85).opacity(0.5)
-                .frame(width: side, height: side)
-        }
-    }
-
-    private func padded(_ artwork: [BlobReference], to count: Int) -> [BlobReference?] {
-        var result: [BlobReference?] = artwork
-        while result.count < count { result.append(nil) }
-        return result
     }
 }

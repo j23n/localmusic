@@ -29,12 +29,14 @@ final class StartSetup {
         guard canStart else { return }
         isWorking = true
         defer { isWorking = false }
+        Log.sync.info("Turning on sync")
         do { try await engine.start(savedCode: code) } catch {
             // When only the first sync failed, sync is on, and goes on later.
             guard await engine.phase == .on else {
                 self.error = SyncMessage.text(for: error)
                 return
             }
+            Log.sync.warning("Sync is on, but its first sync failed: \(error)")
         }
         isDone = true
     }

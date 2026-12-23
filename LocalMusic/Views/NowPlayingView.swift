@@ -38,6 +38,8 @@ struct NowPlayingView: View {
                     Text("Select a track from the Library to start playing.")
                         .font(.body)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
                 }
                 .navigationTitle("Now Playing")
                 .navigationBarTitleDisplayMode(.inline)
@@ -158,7 +160,7 @@ struct NowPlayingView: View {
                     .lineLimit(1)
                 Text(track.album)
                     .font(isLarge ? .callout : .caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .padding(.horizontal, 24)
@@ -186,12 +188,12 @@ struct NowPlayingView: View {
                 .tint(.primary)
 
                 HStack {
-                    Text(formatTime(displayedTime))
+                    Text(SongTime.text(displayedTime))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                     Spacer()
-                    Text("-\(formatTime(max(0, player.duration - displayedTime)))")
+                    Text("-\(SongTime.text(max(0, player.duration - displayedTime)))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -305,13 +307,6 @@ struct NowPlayingView: View {
         case .all: return "repeat"
         case .one: return "repeat.1"
         }
-    }
-
-    private func formatTime(_ seconds: Double) -> String {
-        guard seconds >= 0 else { return "0:00" }
-        let mins = Int(seconds) / 60
-        let secs = Int(seconds) % 60
-        return String(format: "%d:%02d", mins, secs)
     }
 
     // MARK: - Auxiliary loads (lyrics + artwork color)

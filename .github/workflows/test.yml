@@ -79,6 +79,22 @@ jobs:
             CODE_SIGN_IDENTITY=- \
           | tee xcodebuild-ipad.log
 
+      # The app's own messages, and what the system says about it.
+      - name: Save the app's log
+        if: failure()
+        run: |
+          for device in $(xcrun simctl list devices booted -j | jq -r '.devices[][].udid'); do
+            xcrun simctl spawn "$device" log show --last 15m --info --style compact \
+              --predicate 'process == "LocalMusic" OR process == "filecoordinationd"' | gzip > "build/$device.log.gz" || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: app-logs
+          path: build/*.log.gz
+          if-no-files-found: ignore
+
       - name: Export screenshots
         if: always()
         run: |

@@ -7,9 +7,13 @@ import SyncKit
 struct CoordinatedFolderAccess: FolderAccess {
     /// How long to wait for a file to come down before trying another time.
     var patience: TimeInterval = 60
+    /// How long to wait until nobody else uses a file. Without a limit, one
+    /// that is never let go would keep a sync from ever ending.
+    var lockPatience: TimeInterval = 20
 
-    /// Coordination blocks its thread, so it stays off Swift's own.
-    private static let queue = DispatchQueue(label: "com.localmusic.syncFolder", qos: .utility, attributes: .concurrent)
+    /// Coordination blocks its thread, so it stays off Swift's own. The
+    /// person may be waiting for the first sync.
+    private static let queue = DispatchQueue(label: "com.localmusic.syncFolder", qos: .userInitiated, attributes: .concurrent)
 
     private func run<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
@@ -81,7 +85,7 @@ struct CoordinatedFolderAccess: FolderAccess {
     func readData(at url: URL) async throws -> Data {
         try await fetch(url)
         return try await run {
-            try Self.coordinate { coordinator, error in
+            try Self.coordinate(url, for: lockPatience) { coordinator, error in
                 var result: Result<Data, any Error>?
                 coordinator.coordinate(readingItemAt: url, options: [], error: &error) { url in
                     result = Result { try Data(contentsOf: url) }
@@ -120,7 +124,7 @@ struct CoordinatedFolderAccess: FolderAccess {
             let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: temporary) }
             try data.write(to: temporary)
-            return try Self.coordinate { coordinator, error in
+            return try Self.coordinate(url, for: lockPatience) { coordinator, error in
                 var result: Result<Bool, any Error>?
                 coordinator.coordinate(writingItemAt: url, options: [], error: &error) { url in
                     result = Result {
@@ -142,7 +146,7 @@ struct CoordinatedFolderAccess: FolderAccess {
     func removeFile(at url: URL, in folder: URL) async throws {
         try await run {
             if Self.exists(url) {
-                try Self.coordinate { coordinator, error in
+                try Self.coordinate(url, for: lockPatience) { coordinator, error in
                     var result: Result<Void, any Error>?
                     coordinator.coordinate(writingItemAt: url, options: .forDeleting, error: &error) { url in
                         result = Result {
@@ -168,11 +172,24 @@ struct CoordinatedFolderAccess: FolderAccess {
         return values.isUbiquitousItem != true || values.ubiquitousItemIsUploaded == true
     }
 
+    /// `NSFileCoordinator.cancel()` may be called from any thread.
+    private struct Coordinator: @unchecked Sendable {
+        let value = NSFileCoordinator(filePresenter: nil)
+    }
+
     /// Runs one coordinated access and throws its error, or the one that kept
-    /// it from running.
-    private static func coordinate<T>(_ access: (NSFileCoordinator, inout NSError?) -> Result<T, any Error>?) throws -> T {
+    /// it from running. An access that has begun isn't cut off.
+    private static func coordinate<T>(_ url: URL, for lockPatience: TimeInterval,
+                                      _ access: (NSFileCoordinator, inout NSError?) -> Result<T, any Error>?) throws -> T {
+        let coordinator = Coordinator()
+        let timeout = Task.detached {
+            try await Task.sleep(for: .seconds(lockPatience))
+            Log.sync.warning("Gave up waiting for \(url.lastPathComponent) in the sync folder")
+            coordinator.value.cancel()
+        }
+        defer { timeout.cancel() }
         var error: NSError?
-        let result = access(NSFileCoordinator(filePresenter: nil), &error)
+        let result = access(coordinator.value, &error)
         if let error { throw error }
         guard let result else { throw CocoaError(.fileReadUnknown) }
         return try result.get()

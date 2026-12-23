@@ -19,7 +19,8 @@ struct MiniPlayerView: View {
                     .animation(.linear(duration: 0.5), value: progress)
             }
             .frame(height: 2)
-            .padding(.horizontal, 4)
+            // Between the rounded corners.
+            .padding(.horizontal, 14)
 
             HStack(spacing: 12) {
                 ArtworkView(
@@ -73,11 +74,25 @@ struct MiniPlayerView: View {
         .background(.bar, in: RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
         .frame(maxWidth: 640)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 4)
         .contentShape(Rectangle())
         .onTapGesture {
             onTap()
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 16)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+        // The list fades out behind it, down to the edge of the screen.
+        .background {
+            LinearGradient(
+                stops: [
+                    .init(color: Color(.systemBackground).opacity(0), location: 0),
+                    .init(color: Color(.systemBackground), location: 0.35)
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: [.horizontal, .bottom])
+            .allowsHitTesting(false)
         }
     }
 }
