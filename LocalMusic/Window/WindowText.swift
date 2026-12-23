@@ -1,8 +1,14 @@
 import Foundation
 import SyncKit
 
-/// Texts with numbers, as the Mac app shows them.
-enum MacText {
+/// Texts with numbers, as the window with a sidebar shows them.
+enum WindowText {
+    #if os(macOS)
+    static let thisDevice = "this Mac"
+    #else
+    static let thisDevice = "this iPad"
+    #endif
+
     static func count(_ number: Int, _ one: String) -> String {
         "\(number.formatted()) \(number == 1 ? one : one + "s")"
     }
@@ -10,7 +16,7 @@ enum MacText {
     /// Such as `8 tracks, 2 not on this Mac`.
     static func playlistSummary(tracks: Int, elsewhere: Int, missing: Int) -> String {
         var parts = [count(tracks, "track")]
-        if elsewhere > 0 { parts.append("\(elsewhere) not on this Mac") }
+        if elsewhere > 0 { parts.append("\(elsewhere) not on \(thisDevice)") }
         if missing > 0 { parts.append("\(missing) missing") }
         return parts.joined(separator: ", ")
     }
@@ -22,7 +28,7 @@ enum MacText {
 
     static func deleteMessage(_ tracks: [Track], phase: SyncEngine.Phase, devices: Int) -> String {
         let them = tracks.count == 1 ? "It's" : "They're"
-        let place = phase == .off || devices < 2 ? "this Mac" : "all \(devices) devices"
+        let place = phase == .off || devices < 2 ? thisDevice : "all \(devices) devices"
         return "\(them) removed from \(place) and from every playlist. Files outside LocalMusic aren't touched."
     }
 }
@@ -31,7 +37,7 @@ enum ExportText {
     static func failed(_ titles: [String]) -> String {
         let shown = titles.prefix(5).map { "“\($0)”" }.joined(separator: ", ")
         let rest = titles.count > 5 ? " and \(titles.count - 5) more" : ""
-        return "\(MacText.count(titles.count, "song")) couldn't be exported: \(shown)\(rest). "
+        return "\(WindowText.count(titles.count, "song")) couldn't be exported: \(shown)\(rest). "
             + "They may still be on their way from another device."
     }
 }
@@ -64,14 +70,14 @@ struct SidebarStatus: Equatable {
     /// What matters most right now.
     init(_ input: Input) {
         if input.isImporting {
-            let progress = input.importProgress.map { "\($0.completed) of \(MacText.count($0.total, "song"))" }
+            let progress = input.importProgress.map { "\($0.completed) of \(WindowText.count($0.total, "song"))" }
             self.init("Importing", progress ?? "Looking for songs…", .busy)
         } else if let progress = input.exportProgress {
-            self.init("Exporting", "\(progress.completed) of \(MacText.count(progress.total, "song"))", .busy)
+            self.init("Exporting", "\(progress.completed) of \(WindowText.count(progress.total, "song"))", .busy)
         } else {
             switch input.phase {
-            case .off: self.init("Only on this Mac", "Sync is off", .off)
-            case .removed: self.init("Sync has stopped", "This Mac was removed", .trouble)
+            case .off: self.init("Only on \(WindowText.thisDevice)", "Sync is off", .off)
+            case .removed: self.init("Sync has stopped", "Another device removed it", .trouble)
             case .catchingUp: self.init("Getting your library", "This can take a while", .busy)
             case .on:
                 if input.warnings > 0 {
@@ -79,11 +85,11 @@ struct SidebarStatus: Equatable {
                 } else if input.problem != nil {
                     self.init("Not syncing", "Open Settings to see why", .trouble)
                 } else if input.downloadsLeft > 0 {
-                    self.init("Downloading", MacText.count(input.downloadsLeft, "file") + " left", .busy)
+                    self.init("Downloading", WindowText.count(input.downloadsLeft, "file") + " left", .busy)
                 } else if input.uploadsLeft > 0 {
-                    self.init("Uploading", MacText.count(input.uploadsLeft, "file") + " left", .busy)
+                    self.init("Uploading", WindowText.count(input.uploadsLeft, "file") + " left", .busy)
                 } else {
-                    self.init(input.isSyncing ? "Syncing…" : "Synced", MacText.count(input.devices, "device"), input.isSyncing ? .busy : .done)
+                    self.init(input.isSyncing ? "Syncing…" : "Synced", WindowText.count(input.devices, "device"), input.isSyncing ? .busy : .done)
                 }
             }
         }

@@ -7,6 +7,12 @@ struct NowPlayingPage: View {
     @State private var lyrics: TrackLyrics?
     @State private var color = Color.gray
 
+    #if os(macOS)
+    private static let hint = "Double-click a track in your library to play it."
+    #else
+    private static let hint = "Tap a track in your library to play it."
+    #endif
+
     var body: some View {
         Group {
             if let track = player.currentTrack {
@@ -15,39 +21,46 @@ struct NowPlayingPage: View {
             } else {
                 ContentUnavailableView(
                     "Nothing Playing", systemImage: "play.circle",
-                    description: Text("Double-click a track in your library to play it.")
+                    description: Text(Self.hint)
                 )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle("Now Playing")
+        .windowTitle("Now Playing")
     }
 
+    /// The lyrics are beside the artwork, or below it where the page is higher
+    /// than wide.
     private func page(_ track: Track) -> some View {
         GeometryReader { geometry in
             let hasLyrics = lyrics?.isEmpty == false
             let width = geometry.size.width, height = geometry.size.height
+            let isHigh = height > width, isBeside = hasLyrics && !isHigh
             let margin = max(32, width * 0.06)
-            let side = max(120, min(400, height - 170, hasLyrics ? width * 0.4 : width - 2 * margin))
-            HStack(spacing: margin) {
-                VStack(alignment: hasLyrics ? .leading : .center, spacing: 22) {
+            let lyricsHeight = isHigh ? height * 0.4 : height * 0.88
+            let side = max(120, isHigh
+                ? min(hasLyrics ? height * 0.6 - 200 : height - 170, width - 2 * margin)
+                : min(520, height - 170, hasLyrics ? width * 0.4 : width - 2 * margin))
+            let layout = isHigh ? AnyLayout(VStackLayout(spacing: 24)) : AnyLayout(HStackLayout(spacing: margin))
+            layout {
+                VStack(alignment: isBeside ? .leading : .center, spacing: 22) {
                     ArtworkView(artwork: track.artwork, pointSize: side, fullResolution: true)
                         .frame(width: side, height: side)
                         .clipShape(.rect(cornerRadius: 14))
                         .shadow(color: color.opacity(0.45), radius: 24, y: 14)
-                    VStack(alignment: hasLyrics ? .leading : .center, spacing: 4) {
+                    VStack(alignment: isBeside ? .leading : .center, spacing: 4) {
                         Text(track.title).font(.title.bold())
                         Text(track.artist).font(.title3)
                         Text(track.album).foregroundStyle(.secondary)
                     }
                     .lineLimit(2)
-                    .multilineTextAlignment(hasLyrics ? .leading : .center)
+                    .multilineTextAlignment(isBeside ? .leading : .center)
                 }
                 .frame(width: side)
                 if hasLyrics {
-                    lyricsView(height: height * 0.88)
-                        .frame(maxWidth: 440)
-                        .frame(height: height * 0.88)
+                    lyricsView(height: lyricsHeight)
+                        .frame(maxWidth: 520)
+                        .frame(height: lyricsHeight)
                 }
             }
             .padding(.horizontal, margin)

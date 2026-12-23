@@ -14,7 +14,7 @@ The unit tests in this folder run on both platforms, except `ScreenTests`, which
 
 CI runs them on every PR via `.github/workflows/test.yml`, and keeps pictures of the apps:
 
-- `screenshots`: the app on an iPhone and on an iPad, from `ScreenTests` and the UI test. They're attachments of the test results. Only these tests also run on an iPad.
+- `screenshots`: the app on an iPhone and on an iPad, from `ScreenTests` and the UI test. They're attachments of the test results, except those in `ipad-screen`, which the workflow takes of the iPad's screen. Only these tests also run on an iPad.
 - `mac-screenshots`: the Mac app, from `WindowTests`. It saves them to the folder in `TEST_RUNNER_SCREENSHOTS`.
 
 Unit tests use [Swift Testing](https://developer.apple.com/xcode/swift-testing/)
@@ -44,6 +44,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `KeychainSecretStoreTests.swift` | keeping, changing and removing a secret |
 | `ArtworkCacheTests.swift` | memory cache, scaling, missing pictures |
 | `PlaybackQueueTests.swift` | Queue/shuffle/repeat state machine; `Action` dispatch |
+| `PlaylistDropTests.swift` | dropping songs on a playlist, and sorting by column |
 | `TrackTests.swift` | `RepeatMode` raw values, `TrackLyrics` Codable |
 | `HelpersTests.swift` | `Collection[safe:]`, `SongTime`, `SyncedLyricsView.activeIndex` binary search |
 

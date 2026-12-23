@@ -116,6 +116,7 @@ targets:
       - LocalMusic/Models
       - LocalMusic/Services
       - LocalMusic/Views/AcknowledgmentsView.swift
+      - LocalMusic/Window
     dependencies:
       - package: SyncKit
       - package: Automerge

@@ -13,8 +13,6 @@ struct LibraryView: View {
     @State private var showSync = false
     @State private var showFolderPicker = false
     @State private var searchDraft = ""
-    @AppStorage("crashReportingEnabled") private var crashReportingEnabled = false
-    private let crashService = CrashDiagnosticsService.shared
 
     var body: some View {
         NavigationStack {
@@ -27,6 +25,13 @@ struct LibraryView: View {
                 case .ready:
                     if !library.tracks.isEmpty {
                         trackListView
+                            .searchable(text: $searchDraft, prompt: "Search by title, artist, or album")
+                            .onChange(of: searchDraft) { _, newValue in
+                                library.searchText = newValue
+                            }
+                            .refreshable {
+                                await sync.sync()
+                            }
                     } else if library.isImporting {
                         importingView
                     } else if sync.phase == .catchingUp {
@@ -36,48 +41,24 @@ struct LibraryView: View {
                     }
                 }
             }
-            .navigationTitle("Library")
+            // Nothing to search or sort yet, and "Welcome" is the title.
+            .navigationTitle(library.tracks.isEmpty ? "" : "Library")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    sortMenu
+                if !library.tracks.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        sortMenu
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gear")
-                            .overlay(alignment: .topTrailing) {
-                                if !sync.warnings.isEmpty || crashReportingEnabled && crashService.hasPendingCrash {
-                                    Circle()
-                                        .fill(Color.red)
-                                        .frame(width: 8, height: 8)
-                                        .offset(x: 4, y: -4)
-                                }
-                            }
-                    }
-                    .accessibilityLabel("Settings")
+                    SettingsButton { showSettings = true }
                 }
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
-            .searchable(text: $searchDraft, prompt: "Search by title, artist, or album")
-            .onChange(of: searchDraft) { _, newValue in
-                library.searchText = newValue
-            }
-            .refreshable {
-                await sync.sync()
-            }
         }
         .sheet(isPresented: $showSync) {
-            NavigationStack {
-                SyncView()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showSync = false }
-                        }
-                    }
-            }
+            SyncSheet()
         }
     }
 
@@ -282,7 +263,7 @@ private struct TrackRowButton: View {
             }
             if library.isOnDevice(track) {
                 Button {
-                    Task { await share() }
+                    Task { await library.share(track) }
                 } label: {
                     Label("Share Song", systemImage: "square.and.arrow.up")
                 }
@@ -306,15 +287,6 @@ private struct TrackRowButton: View {
             Text(sync.phase == .off
                  ? "It's also removed from your playlists. The file you imported stays where it is."
                  : "It's deleted on all your devices and removed from your playlists. The file you imported stays where it is.")
-        }
-    }
-
-    private func share() async {
-        guard let engine = library.vault?.engine else { return }
-        do {
-            ShareSheet.present(items: [try await SharedSong.export(track, from: engine)])
-        } catch {
-            library.errorMessage = SyncMessage.text(for: error)
         }
     }
 
@@ -378,7 +350,7 @@ struct TrackRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            // Only an iPad has the room.
+            // Only a large iPhone on its side has the room.
             if widthClass == .regular {
                 Text(track.album)
                     .font(.callout)

@@ -20,7 +20,7 @@ struct LocalMusicApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainTabs { await open(startingOver: $0) }
+            AppWindow(app: AppModel(player: player, library: library, sync: sync)) { await open(startingOver: $0) }
             .environment(player)
             .environment(library)
             .environment(sync)

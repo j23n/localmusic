@@ -20,6 +20,46 @@ extension UTType {
     static let localMusicSong = UTType(exportedAs: "com.j23n.localmusic.song")
 }
 
+// MARK: - Table
+
+extension View {
+    /// Hands the app's stores to a cell or a menu of a table. A Mac's table can
+    /// make its cells without the environment of the page, and then a cell that
+    /// asks for a store stops the app.
+    func stores(of app: AppModel) -> some View {
+        environment(app).environment(app.library).environment(app.player).environment(app.sync)
+    }
+
+    /// Makes an iPad's table look like a Mac's: smaller text, and headers that
+    /// aren't in the accent color.
+    func windowTableStyle() -> some View {
+        #if os(macOS)
+        self
+        #else
+        font(.subheadline).tint(.primary).environment(\.defaultMinListRowHeight, 44)
+        #endif
+    }
+
+    /// The delete key of a Mac. An iPad has the song's menu.
+    func onDeleteKey(perform action: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        onDeleteCommand(perform: action)
+        #else
+        self
+        #endif
+    }
+
+    /// The title of a page that also shows it in its content. A Mac needs one
+    /// for the window, and an iPad's toolbar would only repeat it.
+    func windowTitle(_ title: String) -> some View {
+        #if os(macOS)
+        navigationTitle(title)
+        #else
+        toolbarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+
 // MARK: - Cells
 
 /// The artwork, which plays the song, and the title.
@@ -29,6 +69,14 @@ struct TitleCell: View {
     @Environment(AudioPlayerManager.self) private var player
     @Environment(LibraryStore.self) private var library
     @State private var isHovering = false
+
+    #if os(macOS)
+    private static let verticalPadding: CGFloat = 3
+    #else
+    /// An iPad's table adds 11 points above and below, and has no setting for
+    /// it. This makes a row as high as on a Mac.
+    private static let verticalPadding: CGFloat = -4
+    #endif
 
     private var isCurrent: Bool { player.currentTrack?.id == track.id }
 
@@ -44,12 +92,13 @@ struct TitleCell: View {
             .accessibilityLabel("Play \(track.title)")
             Text(track.title)
                 .fontWeight(.medium)
-                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                // By name, because the table has another tint.
+                .foregroundStyle(isCurrent ? Color("AccentColor") : Color.primary)
                 .lineLimit(1)
                 .help(track.title)
         }
         .opacity(library.isOnDevice(track) ? 1 : 0.5)
-        .padding(.vertical, 3)
+        .padding(.vertical, Self.verticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .onHover { isHovering = $0 }
@@ -80,13 +129,14 @@ struct TextCell: View {
 
     var body: some View {
         Text(text)
-            .foregroundStyle(isSecondary ? .secondary : .primary)
+            // Not `.secondary`, which an iPad's table makes lighter still.
+            .foregroundStyle(isSecondary ? Color.secondary : Color.primary)
             .lineLimit(1)
             .opacity(library.isOnDevice(track) ? 1 : 0.5)
     }
 }
 
-/// The length, with a button to download a song that isn't on this Mac.
+/// The length, with a button to download a song that isn't here.
 struct TimeCell: View {
     let track: Track
     @Environment(AppModel.self) private var app
@@ -104,7 +154,7 @@ struct TimeCell: View {
             }
             Text(SongTime.text(track.duration))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -133,8 +183,14 @@ struct SongMenu: View {
             if sync.phase == .on, !sync.keepsAllSongs, tracks.contains(where: library.isOnDevice) {
                 Button("Remove Download") { app.removeDownloads(of: tracks) }
             }
+            #if os(macOS)
             Button(tracks.count == 1 ? "Export a Copy…" : "Export Copies…") { app.exportCopies(of: tracks) }
                 .disabled(app.exportProgress != nil)
+            #else
+            if tracks.count == 1, let track = tracks.first, library.isOnDevice(track) {
+                Button("Share Song") { Task { await library.share(track) } }
+            }
+            #endif
             Divider()
             Menu("Add to Playlist") {
                 Button("New Playlist…") { app.newPlaylistSongs = tracks.map(\.id) }
@@ -149,7 +205,7 @@ struct SongMenu: View {
         }
         if !tracks.isEmpty {
             Divider()
-            Button("Delete from Library…") { app.songsToDelete = tracks }
+            Button("Delete from Library…", role: .destructive) { app.songsToDelete = tracks }
         }
     }
 }

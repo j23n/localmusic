@@ -8,12 +8,12 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var app = app
         List(selection: $app.page) {
-            Label("Library", systemImage: "music.note.list").tag(AppModel.Page.library)
-            Label("Now Playing", systemImage: "play.circle").tag(AppModel.Page.nowPlaying)
+            Label("Library", systemImage: "music.note.list").tag(AppModel.Page.library).sidebarRow()
+            Label("Now Playing", systemImage: "play.circle").tag(AppModel.Page.nowPlaying).sidebarRow()
 
             Section {
                 ForEach(library.playlists) { playlist in
-                    PlaylistRow(playlist: playlist).tag(AppModel.Page.playlist(playlist.id))
+                    PlaylistRow(playlist: playlist).stores(of: app).tag(AppModel.Page.playlist(playlist.id)).sidebarRow()
                 }
             } header: {
                 HStack {
@@ -26,7 +26,26 @@ struct SidebarView: View {
                 }
             }
         }
+        #if os(macOS)
         .safeAreaInset(edge: .bottom, spacing: 0) { SyncStatusView() }
+        #else
+        .safeAreaBar(edge: .bottom, spacing: 0) { SyncStatusView() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { SettingsButton { app.sheet = .settings } }
+        }
+        #endif
+    }
+}
+
+private extension View {
+    /// Keeps the rows as low as a finger allows, which is lower than the
+    /// system's.
+    func sidebarRow() -> some View {
+        #if os(macOS)
+        self
+        #else
+        listRowInsets(.vertical, 6)
+        #endif
     }
 }
 
@@ -53,9 +72,9 @@ private struct PlaylistRow: View {
             return true
         } isTargeted: { isTargeted = $0 }
         .contextMenu {
-            Button("Delete Playlist…") { isConfirmingDelete = true }
+            Button("Delete Playlist…", role: .destructive) { isConfirmingDelete = true }
         }
-        .confirmationDialog("Delete “\(playlist.name)”?", isPresented: $isConfirmingDelete) {
+        .confirmationDialog("Delete “\(playlist.name)”?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete Playlist", role: .destructive) {
                 if let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) {
                     library.deletePlaylists(at: IndexSet(integer: index))
@@ -71,7 +90,9 @@ private struct SyncStatusView: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryStore.self) private var library
     @Environment(SyncStore.self) private var sync
+    #if os(macOS)
     @Environment(\.openSettings) private var openSettings
+    #endif
 
     private var status: SidebarStatus {
         SidebarStatus(.init(
@@ -96,8 +117,12 @@ private struct SyncStatusView: View {
             Divider()
             HStack(spacing: 10) {
                 Button {
+                    #if os(macOS)
                     app.settingsTab = .sync
                     openSettings()
+                    #else
+                    app.sheet = .sync
+                    #endif
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: symbol)
