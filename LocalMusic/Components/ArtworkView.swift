@@ -1,16 +1,27 @@
 import SwiftUI
+import SyncKit
 
-/// Shows artwork for a track URL, loading from `ArtworkCache` asynchronously.
-/// Avoids the synchronous `UIImage(data:)` decode in row rendering paths.
+/// Shows a song's artwork, or a placeholder until it's there.
 struct ArtworkView: View {
-    let trackURL: URL?
-    let hasArtwork: Bool
+    let artwork: BlobReference?
     let pointSize: CGFloat
     var fullResolution: Bool = false
     var placeholderIcon: String = "music.note"
 
+    @Environment(LibraryStore.self) private var library
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
+
+    private struct Request: Equatable {
+        let artwork: BlobReference?
+        let pixels: CGFloat
+        /// Artwork that was missing is tried again after a sync.
+        let revision: Int
+    }
+
+    private var request: Request {
+        Request(artwork: artwork, pixels: max(pointSize * displayScale, 1), revision: image == nil ? library.revision : 0)
+    }
 
     var body: some View {
         Group {
@@ -27,39 +38,21 @@ struct ArtworkView: View {
                 }
             }
         }
-        .task(id: identityKey) {
-            await load()
+        .task(id: request) {
+            await load(request)
         }
     }
 
-    private var identityKey: String {
-        let path = trackURL?.absoluteString ?? "_"
-        return "\(path)|\(Int(pointSize))|\(fullResolution ? 1 : 0)|\(hasArtwork ? 1 : 0)"
-    }
-
-    private func load() async {
-        guard let url = trackURL, hasArtwork else {
+    private func load(_ request: Request) async {
+        guard let artwork = request.artwork, let cache = library.artwork else {
             image = nil
             return
         }
-        let scale = displayScale > 0 ? displayScale : 2.0
-        let maxPixel = max(pointSize * scale, 1)
-        if fullResolution {
-            if let cached = ArtworkCache.cachedFullImage(for: url, maxPixel: maxPixel) {
-                image = cached
-                return
-            }
-            let loaded = await ArtworkCache.fullImage(for: url, pointSize: pointSize, scale: scale)
-            guard !Task.isCancelled else { return }
-            image = loaded
-        } else {
-            if let cached = ArtworkCache.cachedThumbnail(for: url, maxPixel: maxPixel) {
-                image = cached
-                return
-            }
-            let loaded = await ArtworkCache.thumbnail(for: url, pointSize: pointSize, scale: scale)
-            guard !Task.isCancelled else { return }
-            image = loaded
+        if let cached = cache.cached(artwork, pixels: request.pixels, isFullSize: fullResolution) {
+            image = cached
+            return
         }
+        let loaded = await cache.image(artwork, pixels: request.pixels, isFullSize: fullResolution)
+        if !Task.isCancelled { image = loaded }
     }
 }

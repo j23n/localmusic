@@ -1,6 +1,6 @@
 # LocalMusic
 
-iOS music player that plays audio files from a user-selected folder. SwiftUI, no external dependencies.
+iOS music player for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through a folder the user picks. Dependencies: SyncKit, and automerge-swift, which it brings.
 
 ## Build
 
@@ -11,7 +11,7 @@ xcodegen generate   # regenerate LocalMusic.xcodeproj
 xcodebuild -project LocalMusic.xcodeproj -scheme LocalMusic -destination 'generic/platform=iOS' build
 ```
 
-Requires Xcode 16+, targets iOS 18+, Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run via `xcodebuild test`; CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
+Requires Xcode 26+, targets iOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run via `xcodebuild test`; CI runs them on every PR. Cross-app conventions are documented in `.claude/CONVENTIONS.md`.
 
 ## Architecture
 
@@ -19,38 +19,49 @@ Single-target SwiftUI app with three tabs: Library, Now Playing, Playlists. Stat
 
 ```
 LocalMusic/
-  LocalMusicApp.swift         # @main; tab wiring, scene-phase rescan
+  LocalMusicApp.swift         # @main; opens the library, tab wiring
   Logging.swift               # Log.<category> wrapping os.Logger
-  Models/                     # Track, Playlist, RepeatMode, SyncedLyricLine
-  Services/                   # AudioPlayerManager, LibraryStore, PlaybackQueue,
-                              # MetadataLoader, PersistenceManager,
-                              # ArtworkCache, LyricsCache
+  Acknowledgments.txt         # licenses of the libraries
+  Models/                     # Track, Playlist, SongMetadata, TrackLyrics,
+                              # SyncWarning, RepeatMode, SyncedLyricLine
+  Services/                   # see below
   Views/                      # LibraryView, NowPlayingView, PlaylistsView,
-                              # PlaylistDetailView, MiniPlayerView, SettingsView
+                              # PlaylistDetailView, MiniPlayerView,
+                              # SettingsView, SyncView, SyncSetupViews
   Components/                 # ArtworkView, DocumentPicker
 ```
 
-- `LocalMusicApp.swift` — Entry point; tab navigation, `@State` stores, `scenePhase`-driven `LibraryStore.checkForExternalChanges()`
-- `Services/AudioPlayerManager.swift` — `@Observable @MainActor`; wraps `AVPlayer`, owns lock-screen/Control Center integration
-- `Services/LibraryStore.swift` — `@Observable @MainActor`; slim `Track` array, debounced filter/sort pipeline, playlist CRUD
-- `Services/MetadataLoader.swift` — Recursive folder scan, ID3/iTunes metadata extraction, playlist (m3u/pls) parsing and writing
-- `Services/PersistenceManager.swift` — `@unchecked Sendable`; security-scoped folder bookmarks, JSON library cache, folder mtime
-- `Models/Track.swift`, `Playlist.swift`, `RepeatMode.swift`, `SyncedLyricLine.swift` — slim value types
+The library:
 
-### Views
+- `Services/MusicVault.swift` — what songs and playlists look like in SyncKit (fields are listed there), and every read and edit. No other file touches an Automerge document
+- `Services/LibraryStore.swift` — `@Observable @MainActor`; the slim `Track` array, debounced filter/sort pipeline, playlists, import. An edit shows at once and is saved right after, in order
+- `Services/FolderImporter.swift` — copies a folder's songs and playlists into the vault, skipping what's there
+- `Services/MetadataLoader.swift` — folder walk, ID3/iTunes metadata and lyrics, playlist (m3u/pls) parsing. Reads only
+- `Services/ArtworkCache.swift` — decoded artwork, in memory only
+- `Services/LibraryFolder.swift` — where SyncKit's folder is; readable copies for the share sheet
 
-- `Views/LibraryView.swift` — Track list with search; `TrackRow` and `NowPlayingBars` components live here
-- `Views/NowPlayingView.swift` — Full-screen player with artwork, ambient color, synced lyrics, seek bar
-- `Views/PlaylistsView.swift` — Playlist list with creation/deletion; `PlaylistMosaicView` thumbnail component
-- `Views/PlaylistDetailView.swift` — Playlist tracks with inline missing-file warnings; `AddTracksSheet`, `MissingTrackRow`
-- `Views/MiniPlayerView.swift` — Compact bottom-bar player overlay
-- `Views/SettingsView.swift` — Folder selection, rescan, stats
-- `Components/DocumentPicker.swift` — `UIViewControllerRepresentable` wrapper for folder picker
-- `Components/ArtworkView.swift` — async-loading artwork with placeholder
+Playback:
+
+- `Services/AudioPlayerManager.swift` — `@Observable @MainActor`; wraps `AVPlayer`, downloads a song that isn't here, owns lock-screen/Control Center integration
+- `Services/SongAssetLoader.swift` — decrypts audio for AVFoundation as it asks for it
+- `Services/PlaybackQueue.swift` — queue, shuffle and repeat as a pure state machine
+
+Sync:
+
+- `Services/SyncStore.swift` — `@Observable @MainActor`; when to sync, uploads and downloads, devices, warnings
+- `Services/SyncSetup.swift` — the steps to turn on sync, pair, recover and change the code, without views
+- `Services/SyncFolderStore.swift`, `CoordinatedFolderAccess.swift`, `FolderBookmark.swift` — the sync folder, file coordination, and the security-scoped bookmarks of both folders
+- `Services/KeychainSecretStore.swift` — SyncKit's keys
+- `Services/SyncMessage.swift` — what the app says for each error
 
 ## Key patterns
 
-- Folder access uses security-scoped bookmarks (`PersistenceManager`); `AudioPlayerManager.startAccessingFolder()` must be active for file reads
-- Playlists store `trackURLs: [URL]` and parallel `rawPaths: [String]` — always keep both in sync when mutating
-- Library tracks are matched to playlist entries by comparing `.standardized` URLs
-- Playlist files are rewritten atomically on every mutation via `MetadataLoader.writePlaylist()`
+- **SyncKit is the source of truth.** A picked music folder is only read, during an import
+- **Never change what a field in `MusicVault` means, or `MusicVault.app`'s ID.** Devices with other versions of the app read the same library. Add a new field instead
+- A song's ID is `track:<SHA-256 of its file>`, so the same file is one song on every device. A song without `blob.audio` isn't imported yet and doesn't count
+- A playlist's entries are a map from an ID to a song and a position. Change only the positions of what moved, so edits on two devices merge
+- **Nothing readable on the disk**, except the copy for the share sheet and artwork on its way into SyncKit, both in the temporary folder
+- `CoordinatedFolderAccess.listFiles` throws when the sync folder can't be reached. It must never return an empty list then
+- `KeychainSecretStore.read` returns `nil` only when a secret isn't there. Otherwise this device gives up its place in the vault
+- SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
+- Services other than `ArtworkCache` don't import UIKit

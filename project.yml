@@ -2,14 +2,25 @@ name: LocalMusic
 options:
   bundleIdPrefix: com.j23n.localmusic
   deploymentTarget:
-    iOS: "18.0"
-  xcodeVersion: "16.0"
+    iOS: "26.0"
+  xcodeVersion: "26.0"
 
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
     SWIFT_STRICT_CONCURRENCY: complete
+
+packages:
+  # A pinned commit, because SyncKit has no releases and its format can still
+  # change.
+  SyncKit:
+    url: https://github.com/j23n/synckit
+    revision: be9fe9fd6a044a820bccedaf6783a21a4c295f3a
+  # SyncKit's own version. Songs and playlists are read and edited with it.
+  Automerge:
+    url: https://github.com/automerge/automerge-swift
+    exactVersion: 0.7.2
 
 targets:
   LocalMusic:
@@ -17,6 +28,9 @@ targets:
     platform: iOS
     sources:
       - LocalMusic
+    dependencies:
+      - package: SyncKit
+      - package: Automerge
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app
@@ -73,12 +87,27 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/LocalMusic.app/LocalMusic
 
+  LocalMusicUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - LocalMusicUITests
+      - LocalMusicTests/WAV.swift
+    dependencies:
+      - target: LocalMusic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   LocalMusic:
     build:
       targets:
         LocalMusic: all
         LocalMusicTests: [test]
+        LocalMusicUITests: [test]
     test:
       targets:
         - LocalMusicTests
+        - LocalMusicUITests

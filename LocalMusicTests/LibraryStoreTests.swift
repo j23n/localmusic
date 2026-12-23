@@ -1,22 +1,10 @@
 import Foundation
+import SyncKit
 import Testing
 @testable import LocalMusic
 
 @MainActor
-final class LibraryStoreTests {
-
-    private let tempDir: URL
-
-    init() throws {
-        tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LibraryStoreTests-\(UUID().uuidString)",
-                                    isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: tempDir)
-    }
+struct LibraryStoreTests {
 
     // MARK: - searchTracks(query:limit:)
 
@@ -167,153 +155,138 @@ final class LibraryStoreTests {
         #expect(store.displayTracks.map(\.title) == ["Hello"])
     }
 
-    // MARK: - Playlist CRUD
+    // MARK: - Opening
 
-    @Test func createPlaylist_emptyNameReturnsNil() {
+    @Test func open_showsWhatIsSaved() async throws {
+        let folder = try TestFolder(), vault = try folder.vault()
+        let track = try await folder.addSong("One", to: vault)
         let store = LibraryStore()
-        store._testSetFolderURL(tempDir)
+        #expect(store.status == .opening)
+        await store.open { vault }
+        #expect(store.status == .ready)
+        #expect(store.tracks == [track])
+        #expect(store.track(track.id) == track)
+    }
 
+    @Test func open_canBeTriedAgain() async throws {
+        let folder = try TestFolder(), store = LibraryStore()
+        await store.open { throw SyncError.unreadableCopy }
+        #expect(store.status == .failed(SyncMessage.text(for: SyncError.unreadableCopy), isUnreadable: true))
+        let vault = try folder.vault()
+        await store.open { vault }
+        #expect(store.status == .ready)
+    }
+
+    @Test func open_twiceAtOnceMakesOneVault() async throws {
+        let folder = try TestFolder(), store = LibraryStore(), count = Protected(0)
+        let open: @MainActor () async -> Bool = {
+            await store.open {
+                count.withLock { $0 += 1 }
+                return try folder.vault()
+            }
+        }
+        async let first = open()
+        async let second = open()
+        let opened = await [first, second]
+        #expect(opened.filter { $0 }.count == 1)
+        #expect(count.withLock { $0 } == 1)
+        #expect(store.status == .ready)
+    }
+
+    // MARK: - Playlists
+
+    @Test func createPlaylist_emptyNameReturnsNil() async throws {
+        let folder = try TestFolder(), store = try await openStore(folder)
         #expect(store.createPlaylist(name: "") == nil)
         #expect(store.createPlaylist(name: "   ") == nil)
     }
 
-    @Test func createPlaylist_appendsAndSortsCaseInsensitively() {
-        let store = LibraryStore()
-        store._testSetFolderURL(tempDir)
-
-        _ = store.createPlaylist(name: "zeta")
-        _ = store.createPlaylist(name: "Alpha")
-        _ = store.createPlaylist(name: "beta")
-
+    @Test func createPlaylist_sortsCaseInsensitivelyAndSaves() async throws {
+        let folder = try TestFolder(), store = try await openStore(folder)
+        for name in ["zeta", " Alpha ", "beta"] { store.createPlaylist(name: name) }
         #expect(store.playlists.map(\.name) == ["Alpha", "beta", "zeta"])
-        for p in store.playlists {
-            #expect(FileManager.default.fileExists(atPath: p.fileURL.path))
-        }
+        try await expectSaved(store)
     }
 
-    @Test func createPlaylist_duplicateNameGetsNumericSuffix() throws {
-        let store = LibraryStore()
-        store._testSetFolderURL(tempDir)
-
-        let first = try #require(store.createPlaylist(name: "Mix"))
-        let second = try #require(store.createPlaylist(name: "Mix"))
-
-        #expect(store.playlists.count == 2)
-        #expect(first.fileURL.lastPathComponent == "Mix.m3u")
-        #expect(second.fileURL.lastPathComponent == "Mix 2.m3u")
-        #expect(FileManager.default.fileExists(atPath: first.fileURL.path))
-        #expect(FileManager.default.fileExists(atPath: second.fileURL.path))
-        #expect(store.playlists.map(\.name) == ["Mix", "Mix 2"])
+    @Test func deletePlaylists_removesThemHereAndSaved() async throws {
+        let folder = try TestFolder(), store = try await openStore(folder)
+        store.createPlaylist(name: "Mix1")
+        store.createPlaylist(name: "Mix2")
+        store.deletePlaylists(at: [0])
+        #expect(store.playlists.map(\.name) == ["Mix2"])
+        try await expectSaved(store)
     }
 
-    @Test func createPlaylist_pathCharactersStayInsideFolder() throws {
-        let store = LibraryStore()
-        store._testSetFolderURL(tempDir)
+    @Test func playlistEdits_showAtOnceAndAreSavedInOrder() async throws {
+        let folder = try TestFolder(), store = try await openStore(folder, songs: ["a", "b", "c"])
+        let ids = store.tracks.sorted { $0.title < $1.title }.map(\.id)
+        let playlist = try #require(store.createPlaylist(name: "Mix")).id
+        store.add(ids + [ids[0]], to: playlist)
+        store.moveEntries(from: [2], to: 0, in: playlist)
+        let second = try #require(store.playlist(playlist)?.entries[1].id)
+        store.removeEntries([second], from: playlist)
 
-        let nested = try #require(store.createPlaylist(name: "foo/bar"))
-        #expect(nested.fileURL.deletingLastPathComponent().standardized.path ==
-                tempDir.standardized.path)
-        #expect(!nested.fileURL.lastPathComponent.contains("/"))
-        #expect(nested.fileURL.lastPathComponent == "foo-bar.m3u")
-        #expect(!FileManager.default.fileExists(
-            atPath: tempDir.appendingPathComponent("foo")
-                .appendingPathComponent("bar.m3u").path
-        ))
-
-        let escaped = try #require(store.createPlaylist(name: "../outside"))
-        #expect(escaped.fileURL.deletingLastPathComponent().standardized.path ==
-                tempDir.standardized.path)
-        let parentLeak = tempDir.deletingLastPathComponent()
-            .appendingPathComponent("outside.m3u")
-        #expect(!FileManager.default.fileExists(atPath: parentLeak.path))
+        #expect(store.playlist(playlist)?.entries.map(\.track) == [ids[2], ids[1], ids[0]])
+        try await expectSaved(store)
     }
 
-    @Test func deletePlaylists_removesFromArrayAndDisk() {
-        let store = LibraryStore()
-        store._testSetFolderURL(tempDir)
-        _ = store.createPlaylist(name: "Mix1")
-        _ = store.createPlaylist(name: "Mix2")
-        let firstURL = store.playlists[0].fileURL
+    @Test func deleteSongs_removesThemFromPlaylists() async throws {
+        let folder = try TestFolder(), store = try await openStore(folder, songs: ["a", "b"])
+        let gone = try #require(store.tracks.first).id, playlist = try #require(store.createPlaylist(name: "Mix")).id
+        store.add(store.tracks.map(\.id), to: playlist)
+        store.deleteSongs([gone])
 
-        store.deletePlaylists(at: IndexSet(integer: 0))
-
-        #expect(store.playlists.count == 1)
-        #expect(!FileManager.default.fileExists(atPath: firstURL.path))
+        #expect(store.tracks.count == 1)
+        #expect(store.playlist(playlist)?.entries.count == 1)
+        try await expectSaved(store)
     }
 
-    @Test func savePlaylist_writesToDiskAndUpdatesMemory() throws {
-        try touch("song.mp3")
-        let store = LibraryStore()
-        store._testSetFolderURL(tempDir)
-        var playlist = try #require(store.createPlaylist(name: "Mix"))
-
-        playlist.trackURLs = [tempDir.appendingPathComponent("song.mp3")]
-        playlist.rawPaths = ["song.mp3"]
-        store.savePlaylist(playlist)
-
-        #expect(store.playlists.first(where: { $0.id == playlist.id })?.trackURLs.count == 1)
-        let parsed = try #require(MetadataLoader.parsePlaylist(at: playlist.fileURL))
-        #expect(parsed.rawPaths == ["song.mp3"])
+    @Test func edits_askForASync() async throws {
+        let folder = try TestFolder(), store = try await openStore(folder)
+        var count = 0
+        store.onEdit = { count += 1 }
+        store.createPlaylist(name: "Mix")
+        await store._testWaitForEdits()
+        #expect(count == 1)
     }
 
-    // MARK: - Scan result handling
+    @Test func failedEdit_showsWhatIsSavedAgain() async throws {
+        let folder = try TestFolder(), store = try await openStore(folder)
+        let playlist = try #require(store.createPlaylist(name: "Mix")).id
+        await store._testWaitForEdits()
+        // As if another device had deleted it a moment ago.
+        try await store.vault?.deletePlaylist(playlist)
+        store.add([try #require(EntityID(kind: Track.kind, name: "1"))], to: playlist)
+        await store._testWaitForEdits()
 
-    /// Empty-success: a listable folder with no audio clears the cached
-    /// library. Inaccessible (missing) folders keep it. See
-    /// `MetadataLoader.scanFolder` / `FolderScanResult`.
-    @Test func rescan_emptyFolderClearsCachedLibrary() async {
-        let store = LibraryStore()
-        await store._testSeedTracks([Fixtures.track(title: "Cached")])
-        store._testSetFolderURL(tempDir)
-        await store.rescan()
-        #expect(store.tracks.isEmpty)
+        #expect(store.errorMessage == SyncMessage.text(for: SyncError.deleted(playlist)))
+        for _ in 0..<200 where !store.playlists.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(store.playlists.isEmpty)
     }
 
-    @Test func rescan_inaccessibleFolderKeepsCachedLibrary() async {
-        let store = LibraryStore()
-        await store._testSeedTracks([Fixtures.track(title: "Cached")])
-        let missing = tempDir.appendingPathComponent("missing-folder", isDirectory: true)
-        store._testSetFolderURL(missing)
-        await store.rescan()
-        #expect(store.tracks.map(\.title) == ["Cached"])
-    }
-
-    // MARK: - Lookup helpers
-
-    @Test func trackForURL_normalizesViaStandardized() async {
-        let url = URL(fileURLWithPath: "/library/song.mp3")
-        let track = Track(
-            id: Track.stableID(for: url),
-            url: url,
-            title: "song",
-            artist: "x",
-            album: "y",
-            duration: 1,
-            hasArtwork: false,
-            hasLyrics: false
-        )
-        let store = LibraryStore()
-        await store._testSeedTracks([track])
-
-        let dotURL = URL(fileURLWithPath: "/library/./song.mp3")
-        #expect(store.track(forURL: dotURL)?.id == track.id)
-    }
-
-    @Test func resolved_returnsOnlyKnownURLs() async {
-        let known = Fixtures.track(title: "K", path: "/x/known.mp3")
-        let unknown = URL(fileURLWithPath: "/x/missing.mp3")
-        let store = LibraryStore()
-        await store._testSeedTracks([known])
-
-        let resolved = store.resolved(from: [known.url, unknown])
-        #expect(resolved.count == 1)
-        #expect(resolved.first?.id == known.id)
+    @Test func apply_readsOnlyWhatChanged() async throws {
+        let folder = try TestFolder(), store = try await openStore(folder, songs: ["a", "b"])
+        let vault = try #require(store.vault), a = try #require(store.tracks.first { $0.title == "a" })
+        let c = try await folder.addSong("c", to: vault)
+        try await vault.deleteSongs([a.id])
+        try await store.apply([a.id, c.id])
+        #expect(Set(store.tracks.map(\.title)) == ["b", "c"])
     }
 
     // MARK: - Helpers
 
-    private func touch(_ relativePath: String) throws {
-        let url = tempDir.appendingPathComponent(relativePath)
-        FileManager.default.createFile(atPath: url.path, contents: Data())
+    private func openStore(_ folder: TestFolder, songs: [String] = []) async throws -> LibraryStore {
+        let vault = try folder.vault(), store = LibraryStore()
+        for song in songs { try await folder.addSong(song, to: vault) }
+        await store.open { vault }
+        return store
+    }
+
+    private func expectSaved(_ store: LibraryStore) async throws {
+        await store._testWaitForEdits()
+        #expect(store.errorMessage == nil)
+        let vault = try #require(store.vault)
+        #expect(try await Set(vault.playlists()) == Set(store.playlists))
+        #expect(try await Set(vault.tracks()) == Set(store.tracks))
     }
 }

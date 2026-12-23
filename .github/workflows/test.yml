@@ -43,11 +43,23 @@ jobs:
 
       - name: Run tests
         run: |
+          # Without pipefail, the step passes when the tests fail, because tee does.
+          set -o pipefail
+          # The Keychain needs a signed app. "-" signs it to run locally.
           xcodebuild test \
             -project LocalMusic.xcodeproj \
             -scheme LocalMusic \
             -destination "platform=iOS Simulator,name=${{ steps.pick.outputs.device_name }}" \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
+            -resultBundlePath build/Tests.xcresult \
+            CODE_SIGN_IDENTITY=- \
           | tee xcodebuild.log
+
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/screenshots

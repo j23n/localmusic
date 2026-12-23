@@ -1,50 +1,58 @@
 # Tests
 
-Unit and integration tests for LocalMusic. Run via:
+Tests for LocalMusic. `LocalMusicTests` holds the unit and integration tests, `LocalMusicUITests` one test that uses the real app: it imports a folder, plays a song, turns on sync and opens the app again. Run both via:
 
 ```sh
 xcodegen
 xcodebuild test \
   -scheme LocalMusic \
-  -destination 'platform=iOS Simulator,name=iPhone 16'
+  -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-CI runs the suite on every PR via `.github/workflows/test.yml`.
+CI runs them on every PR via `.github/workflows/test.yml`, and keeps the screenshots of the UI test.
 
-Tests use [Swift Testing](https://developer.apple.com/xcode/swift-testing/)
+Unit tests use [Swift Testing](https://developer.apple.com/xcode/swift-testing/)
 (`@Test`, `#expect`, `#require`). XCTest assertions and `XCTestCase`
-subclasses are not used.
+subclasses are only for the UI test, which Swift Testing can't do.
 
 ## Layout
 
 | File | Coverage |
 |---|---|
 | `Fixtures.swift` | Shared `Track` builders for in-memory tests |
+| `VaultFixtures.swift` | `TestFolder` (vaults for several devices that share a sync folder), secrets in memory, pairing |
+| `WAV.swift` | makes playable audio files, also for the UI test |
+| `MusicVaultTests.swift` | songs, artwork, lyrics and playlists in SyncKit; merging between two devices |
+| `PlaylistTests.swift` | positions of playlist entries |
+| `LibraryStoreTests.swift` | search, sort, sectioning, opening, edits and that they're saved |
+| `FolderImporterTests.swift` | importing real audio files and playlists, and importing again |
+| `MetadataLoaderTests.swift` | SYLT (UTF-8/Latin-1/UTF-16BE), m3u/pls parsing, path resolution, folder walk |
+| `SyncStoreTests.swift` | sync, downloads and evicting, removed devices, warnings |
+| `SyncSetupTests.swift` | turning on sync, pairing, recovery, changing the code |
+| `SyncFolderTests.swift` | the sync folder with file coordination, bookmarks, names of shared files |
+| `SyncWarningTests.swift` | which trouble is worth a warning, and when |
+| `SongAssetLoaderTests.swift` | AVFoundation decoding and playing the encrypted copy |
+| `ArtworkCacheTests.swift` | memory cache, scaling, missing pictures |
 | `PlaybackQueueTests.swift` | Queue/shuffle/repeat state machine; `Action` dispatch |
-| `MetadataLoaderTests.swift` | SYLT (UTF-8/Latin-1/UTF-16BE), m3u/pls parsing, path resolution, write→parse round-trip |
-| `TrackTests.swift` | `Track.stableID` determinism + RFC 4122 bits, `RepeatMode` raw values, `TrackLyrics` Codable |
-| `LibraryStoreTests.swift` | search, sort (title/artist/album/duration), sectioning (first letter + duration buckets), playlist CRUD, URL standardization |
+| `TrackTests.swift` | `RepeatMode` raw values, `TrackLyrics` Codable |
 | `HelpersTests.swift` | `Collection[safe:]`, `SyncedLyricsView.activeIndex` binary search |
-| `PersistenceManagerTests.swift` | library round-trip, legacy → slim migration, folder mtime |
-| `ArtworkCacheTests.swift` | key/path determinism, store/remove, ImageIO downsampling |
-| `LyricsCacheTests.swift` | round-trip, empty-deletes-file, async remove, URL standardization |
 
 ## Refactor seams
 
 These keep the production code testable. Don't remove without a replacement.
 
 - `PlaybackQueue` (`LocalMusic/Services/PlaybackQueue.swift`) — pure value-type state machine. `AudioPlayerManager` delegates to it and applies a returned `Action`.
-- `PersistenceManager.init(documentsURL:userDefaults:)` — tests inject a temp dir and a private `UserDefaults` suite.
-- `ArtworkCache.directoryOverride` / `LyricsCache.directoryOverride` — `#if DEBUG` only, declared `nonisolated(unsafe)`. Set in `init` / cleared in `deinit`. Suites that touch them carry `@Suite(.serialized)` for in-suite ordering, plus `CacheTestLock.acquire()` / `release()` (in `Fixtures.swift`) for cross-suite mutual exclusion against the other cache-touching suites.
-- `LibraryStore._testSeedTracks` / `_testWaitForApply` / `_testSetFolderURL` — `#if DEBUG` only. Drive the display pipeline without disk.
+- `LibraryStore.open(_:)` takes a closure that makes the vault. Tests give one with secrets in memory, so that they never touch the real library.
+- `SyncStore.init(access:bookmark:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject local file access and a private `UserDefaults` suite.
+- `JoinSetup` and `OfferSetup` take the interval at which they look for the other device.
+- `ArtworkCache.init(data:)` — tests give the image data.
+- `LibraryStore._testSeedTracks` / `_testWaitForApply` / `_testWaitForEdits` — `#if DEBUG` only.
 - `SyncedLyricsView.activeIndex(in:at:)` — static helper so tests don't need a `View`.
 
-## Follow-ups
+## Not covered
 
-Open work, ordered by value:
-
-1. **Folder-scan integration tests** with real audio fixtures. Need a small bundle of MP3/M4A files with embedded ID3v2 + iTunes metadata + USLT/SYLT lyrics, exercised against `MetadataLoader.scanFolder(at:)`. Synthesize via `AVAssetWriter` at test time, or check in.
-2. **UI smoke tests** (XCUITest). `UIDocumentPickerViewController` can't be driven from XCUITest, so requires a debug-only `--demo-library` launch arg pointing at a fixture folder bundled with the UI test runner. Cover: onboarding → folder selection → tap row → mini-player → Now Playing tab → transport controls.
-3. **Deterministic `_testFlushIO`** on `ArtworkCache` / `LyricsCache`. `remove` currently polls disk for up to 1 s. A `ioQueue.sync {}` helper would remove the flake risk on loaded CI.
-4. **DEBUG-tunable debounce** on `LibraryStore.scheduleApply`. The 250 ms sleep makes search-pipeline tests slow; an injectable interval keeps the suite fast.
-5. **Cross-suite cache isolation.** `directoryOverride` is shared global state; if cache-touching suites are ever allowed to run in parallel with each other, instance-level injection (or an `xctestplan` that disables parallelization) is needed.
+- A folder that is really in iCloud Drive, and the Keychain of a real device.
+- Two devices with the real app. `SyncStoreTests` and `SyncSetupTests` do it without the views.
+- The system's folder picker, which XCUITest can't drive. In debug builds, `LocalMusicApp` takes folders from the environment instead (`UITest`).
+- Import of tagged MP3/M4A files. The importer's tests use plain WAV files, which have no tags.
+- `LibraryStore.scheduleApply` waits 250 ms before it searches, which makes search tests slow. An injectable interval would help.

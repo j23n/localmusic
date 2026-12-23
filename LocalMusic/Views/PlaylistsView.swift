@@ -1,4 +1,5 @@
 import SwiftUI
+import SyncKit
 
 struct PlaylistsView: View {
     // Doesn't observe `AudioPlayerManager` for the same reason as `LibraryView`:
@@ -16,19 +17,7 @@ struct PlaylistsView: View {
                     List {
                         ForEach(library.playlists) { playlist in
                             NavigationLink {
-                                // Binding is keyed on `playlist.id` rather than the
-                                // ForEach index, so a delete or reorder while a
-                                // detail view is on the navigation stack can't
-                                // dereference a stale array slot.
-                                PlaylistDetailView(
-                                    playlist: Binding(
-                                        get: {
-                                            library.playlists.first(where: { $0.id == playlist.id })
-                                                ?? playlist
-                                        },
-                                        set: { library.savePlaylist($0) }
-                                    )
-                                )
+                                PlaylistDetailView(id: playlist.id)
                             } label: {
                                 playlistRow(playlist)
                             }
@@ -45,9 +34,6 @@ struct PlaylistsView: View {
                 }
             }
             .navigationTitle("Playlists")
-            .refreshable {
-                library.refreshPlaylistsFromDisk()
-            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -56,13 +42,14 @@ struct PlaylistsView: View {
                     } label: {
                         Label("New Playlist", systemImage: "plus")
                     }
+                    .disabled(library.status != .ready)
                 }
             }
             .alert("New Playlist", isPresented: $showNewPlaylistAlert) {
                 TextField("Playlist name", text: $newPlaylistName)
                 Button("Cancel", role: .cancel) { }
                 Button("Create") {
-                    _ = library.createPlaylist(name: newPlaylistName)
+                    library.createPlaylist(name: newPlaylistName)
                 }
             } message: {
                 Text("Enter a name for the new playlist.")
@@ -80,10 +67,10 @@ struct PlaylistsView: View {
                     .font(.system(size: 40))
                     .foregroundColor(Color.accentColor)
             }
-            Text("No Playlists Found")
+            Text("No Playlists")
                 .font(.title3)
                 .fontWeight(.medium)
-            Text("Add .m3u or .pls files to your music folder, or tap + to create one.")
+            Text("Tap + to create one. Importing a folder also brings its .m3u and .pls files.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -95,7 +82,7 @@ struct PlaylistsView: View {
     @ViewBuilder
     private func playlistRow(_ playlist: Playlist) -> some View {
         HStack(spacing: 14) {
-            PlaylistMosaicView(trackURLs: playlist.trackURLs)
+            PlaylistMosaicView(entries: playlist.entries)
                 .frame(width: 52, height: 52)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
@@ -103,7 +90,7 @@ struct PlaylistsView: View {
                 Text(playlist.name)
                     .font(.callout)
                     .fontWeight(.medium)
-                Text("\(playlist.trackURLs.count) track\(playlist.trackURLs.count == 1 ? "" : "s")")
+                Text("\(playlist.entries.count) track\(playlist.entries.count == 1 ? "" : "s")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -115,18 +102,15 @@ struct PlaylistsView: View {
 // MARK: - Playlist Mosaic Thumbnail
 
 struct PlaylistMosaicView: View {
-    let trackURLs: [URL]
+    let entries: [Playlist.Entry]
     @Environment(LibraryStore.self) private var library
 
-    /// Resolves up to four URLs that have artwork, using the store's O(1)
-    /// lookup instead of a per-row linear scan over the library.
-    private var artworkURLs: [URL] {
-        var result: [URL] = []
-        for url in trackURLs {
+    /// Artwork of the first four songs that have some.
+    private var artwork: [BlobReference] {
+        var result: [BlobReference] = []
+        for entry in entries {
             if result.count >= 4 { break }
-            if let track = library.track(forURL: url), track.hasArtwork {
-                result.append(track.url)
-            }
+            if let artwork = library.track(entry.track)?.artwork { result.append(artwork) }
         }
         return result
     }
@@ -134,18 +118,18 @@ struct PlaylistMosaicView: View {
     var body: some View {
         GeometryReader { geo in
             let half = geo.size.width / 2
-            let urls = artworkURLs
-            if urls.isEmpty {
+            let artwork = artwork
+            if artwork.isEmpty {
                 ZStack {
                     Color(white: 0.85).opacity(0.5)
                     Image(systemName: "music.note.list")
                         .font(.body)
                         .foregroundStyle(Color(white: 0.55))
                 }
-            } else if urls.count == 1 {
-                ArtworkView(trackURL: urls[0], hasArtwork: true, pointSize: geo.size.width)
+            } else if artwork.count == 1 {
+                ArtworkView(artwork: artwork[0], pointSize: geo.size.width)
             } else {
-                let grid = padded(urls, to: 4)
+                let grid = padded(artwork, to: 4)
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
                         cell(grid[0], side: half)
@@ -161,9 +145,9 @@ struct PlaylistMosaicView: View {
     }
 
     @ViewBuilder
-    private func cell(_ url: URL?, side: CGFloat) -> some View {
-        if let url {
-            ArtworkView(trackURL: url, hasArtwork: true, pointSize: side)
+    private func cell(_ artwork: BlobReference?, side: CGFloat) -> some View {
+        if let artwork {
+            ArtworkView(artwork: artwork, pointSize: side)
                 .frame(width: side, height: side)
                 .clipped()
         } else {
@@ -172,8 +156,8 @@ struct PlaylistMosaicView: View {
         }
     }
 
-    private func padded(_ urls: [URL], to count: Int) -> [URL?] {
-        var result: [URL?] = urls.map { $0 }
+    private func padded(_ artwork: [BlobReference], to count: Int) -> [BlobReference?] {
+        var result: [BlobReference?] = artwork
         while result.count < count { result.append(nil) }
         return result
     }

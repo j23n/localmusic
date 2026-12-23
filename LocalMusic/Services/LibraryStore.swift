@@ -1,10 +1,12 @@
 import Foundation
 import Observation
-import SwiftUI
+import SyncKit
 
-/// Central store for the user's music library. Owns the slim `Track` array,
-/// a URL → Track lookup, debounced/filtered display state, and folder scan
-/// orchestration.
+/// Central store for the user's music library. Shows what `MusicVault` holds:
+/// owns the slim `Track` array, an ID → Track lookup, debounced/filtered
+/// display state and the playlists, and imports songs from a folder.
+///
+/// An edit shows at once and is saved right after, in order.
 @Observable
 @MainActor
 final class LibraryStore {
@@ -33,17 +35,37 @@ final class LibraryStore {
         }
     }
 
+    enum Status: Equatable {
+        case opening
+        case ready
+        /// The library can't be opened.
+        ///
+        /// - Parameter isUnreadable: its key is gone, so only starting over
+        ///   helps. Otherwise it's worth trying again.
+        case failed(String, isUnreadable: Bool)
+    }
+
     // MARK: - Observed State
 
+    private(set) var status: Status = .opening
     private(set) var tracks: [Track] = []
     private(set) var displayTracks: [Track] = []
     private(set) var sections: [LibrarySection] = []
     private(set) var playlists: [Playlist] = []
-    private(set) var folderURL: URL?
-    private(set) var lastSynced: Date?
-    private(set) var isScanning: Bool = false
+    /// Reads artwork, once the library is open.
+    private(set) var artwork: ArtworkCache?
+    /// Goes up when files may have arrived, so that views try again.
+    private(set) var revision = 0
+    /// The audio and artwork that isn't on this device.
+    private(set) var blobsElsewhere: Set<BlobReference> = []
     private(set) var isFiltering: Bool = false
-    private(set) var scanProgress: ScanProgress?
+    /// The folder that songs were last imported from.
+    private(set) var musicFolder: URL?
+    private(set) var isImporting = false
+    private(set) var importProgress: FolderImporter.Progress?
+    private(set) var importSummary: FolderImporter.Summary?
+    /// Something that failed and that the person should know about.
+    var errorMessage: String?
 
     var searchText: String = "" {
         didSet { scheduleApply() }
@@ -58,33 +80,43 @@ final class LibraryStore {
 
     // MARK: - Internal Indexes
 
-    @ObservationIgnored private var tracksByURL: [URL: Track] = [:]
+    @ObservationIgnored private(set) var vault: MusicVault?
+    @ObservationIgnored private var isOpening = false
+    /// Called after an edit was saved, to sync it.
+    @ObservationIgnored var onEdit: (@MainActor () -> Void)?
+    @ObservationIgnored private var tracksByID: [EntityID: Track] = [:]
     @ObservationIgnored private var searchKeys: [String] = []
     @ObservationIgnored private var applyTask: Task<Void, Never>?
-    @ObservationIgnored private var scanTask: Task<Void, Never>?
-    @ObservationIgnored private var scanAccessURL: URL?
+    @ObservationIgnored private var editTask: Task<Void, Never>?
+    @ObservationIgnored private var importTask: Task<FolderImporter.Summary, any Error>?
+    @ObservationIgnored private let folderBookmark: FolderBookmark
 
     private static let sortDefaultsKey = "librarySort"
 
     // MARK: - Init
 
-    init() {
+    init(folderBookmark: FolderBookmark = .music) {
+        self.folderBookmark = folderBookmark
         if let raw = UserDefaults.standard.string(forKey: Self.sortDefaultsKey),
            let opt = SortOption(rawValue: raw) {
             self.sortOption = opt
         }
-        self.lastSynced = PersistenceManager.shared.loadLastSynced()
-        self.folderURL = PersistenceManager.shared.loadFolderBookmark()
+        self.musicFolder = folderBookmark.load()
     }
 
     // MARK: - Lookup
 
-    func track(forURL url: URL) -> Track? {
-        tracksByURL[url.standardized]
-    }
+    func track(_ id: EntityID) -> Track? { tracksByID[id] }
 
-    func resolved(from urls: [URL]) -> [Track] {
-        urls.compactMap { tracksByURL[$0.standardized] }
+    func playlist(_ id: EntityID) -> Playlist? { playlists.first { $0.id == id } }
+
+    func isOnDevice(_ track: Track) -> Bool { !blobsElsewhere.contains(track.audio) }
+
+    func lyrics(for track: Track) async -> TrackLyrics? {
+        do { return try await vault?.lyrics(of: track.id) } catch {
+            Log.library.error("Couldn't read lyrics: \(error)")
+            return nil
+        }
     }
 
     /// Synchronous filter that reuses the pre-lowercased search index built
@@ -109,225 +141,213 @@ final class LibraryStore {
         return result
     }
 
-    // MARK: - Bootstrap & Rescan
+    // MARK: - Opening
 
-    /// Loads cached tracks (if any) and the playlist list, then triggers an
-    /// incremental rescan when the folder mtime indicates changes.
-    func bootstrap() async {
-        Log.library.info("Bootstrap starting (folderURL: \(folderURL?.lastPathComponent ?? "nil"))")
-        let cached = await PersistenceManager.shared.loadLibraryAsync()
-        Log.library.info("Loaded \(cached.count) cached tracks")
-        await ingest(tracks: cached, persist: false)
-
-        if let url = folderURL {
-            startScanAccess(url)
-            playlists = await MetadataLoader.scanPlaylists(in: url)
-            Log.library.info("Loaded \(playlists.count) playlists from \(url.lastPathComponent)")
-            await rescanIfNeeded()
+    /// Opens the library, off the main thread. When that fails, `status` says
+    /// so, and calling this again tries again.
+    ///
+    /// - Returns: whether this call opened it. Two engines on one folder would
+    ///   get in each other's way, so a call does nothing while another one is
+    ///   opening it, or once it's open.
+    @discardableResult
+    func open(_ makeVault: @escaping @Sendable () throws -> MusicVault) async -> Bool {
+        guard vault == nil, !isOpening else { return false }
+        isOpening = true
+        defer { isOpening = false }
+        status = .opening
+        do {
+            let vault = try await Task.detached(priority: .userInitiated) { try makeVault() }.value
+            self.vault = vault
+            artwork = ArtworkCache(engine: vault.engine)
+            try await reload()
+            status = .ready
+            Log.library.info("Opened the library: \(tracks.count) songs, \(playlists.count) playlists")
+            return true
+        } catch {
+            vault = nil
+            Log.library.error("Couldn't open the library: \(error)")
+            status = .failed(SyncMessage.text(for: error), isUnreadable: error as? SyncError == .unreadableCopy)
+            return false
         }
     }
 
-    /// Performs a full rescan only when nothing is in memory or the folder
-    /// has been modified since the last successful sync.
-    func rescanIfNeeded() async {
-        guard let folderURL else { return }
-        startScanAccess(folderURL)
-
-        let needsRescan: Bool
-        if tracks.isEmpty {
-            needsRescan = true
-        } else if let last = lastSynced,
-                  let mtime = await PersistenceManager.shared.folderContentModificationDateAsync(at: folderURL) {
-            needsRescan = mtime > last
-        } else {
-            needsRescan = true
-        }
-
-        if needsRescan {
-            await rescan()
-        } else {
-            playlists = await MetadataLoader.scanPlaylists(in: folderURL)
-        }
+    /// Reads everything again.
+    func reload() async throws {
+        guard let vault else { return }
+        await editTask?.value
+        let tracks = try await vault.tracks()
+        playlists = Self.sorted(try await vault.playlists())
+        ingest(tracks: tracks)
+        await refreshBlobs()
     }
 
-    /// Cheap resume hook: short-circuits when the folder mtime hasn't moved
-    /// past the last successful sync. Called from the app's `scenePhase`
-    /// listener so files added while we were backgrounded show up without a
-    /// manual reload.
-    func checkForExternalChanges() async {
-        await rescanIfNeeded()
-    }
-
-    /// Forces a full rescan regardless of mtime. Cancels any in-flight scan
-    /// and starts a new one so folder switches and overlapping triggers
-    /// (Reload + pull-to-refresh) don't race.
-    func rescan() async {
-        guard folderURL != nil else {
-            Log.library.warning("Rescan requested but no folder selected")
-            return
-        }
-
-        await cancelInFlightScan()
-
-        guard let folderURL else {
-            isScanning = false
-            scanProgress = nil
-            return
-        }
-
-        startScanAccess(folderURL)
-        isScanning = true
-        scanProgress = nil
-        let capturedURL = folderURL
-        Log.library.info("Rescan starting: \(capturedURL.lastPathComponent)")
-
-        let task = Task<Void, Never> { [weak self] in
-            guard let self else { return }
-            await self.performScan(capturedURL: capturedURL)
-        }
-        scanTask = task
-        await task.value
-
-        if scanTask == task {
-            isScanning = false
-            scanProgress = nil
-            scanTask = nil
-        }
-    }
-
-    /// Picks up a freshly-saved folder bookmark (after the picker has done
-    /// the synchronous `startAccessingSecurityScopedResource` dance) and
-    /// kicks off a full rescan against the resolved URL.
-    func adoptSavedFolder() async {
-        guard let resolved = PersistenceManager.shared.loadFolderBookmark() else {
-            Log.library.warning("adoptSavedFolder: no bookmark to resolve")
-            return
-        }
-        Log.library.info("Adopted folder: \(resolved.lastPathComponent)")
-        // Finish (or abandon) the previous folder's walk before dropping
-        // its security-scoped access and pointing at the new URL.
-        await cancelInFlightScan()
-        folderURL = resolved
-        startScanAccess(resolved)
-        await rescan()
-    }
-
-    /// Cancels the current scan and waits for it to unwind so we never
-    /// `stopAccessingSecurityScopedResource` on a folder while a walk of
-    /// that folder is still running.
-    private func cancelInFlightScan() async {
-        scanTask?.cancel()
-        await scanTask?.value
-        scanTask = nil
-    }
-
-    private func performScan(capturedURL: URL) async {
-        let result = await MetadataLoader.scanFolder(at: capturedURL) { [weak self] progress in
-            Task { @MainActor [weak self] in
-                self?.scanProgress = progress
+    /// Reads what another device changed.
+    func apply(_ changed: Set<EntityID>) async throws {
+        guard let vault, !changed.isEmpty else { return }
+        await editTask?.value
+        var newTracks: [EntityID: Track?] = [:], newPlaylists: [EntityID: Playlist?] = [:]
+        for id in changed {
+            switch id.kind {
+            case Track.kind: newTracks[id] = .some(try await vault.track(id))
+            case Playlist.kind: newPlaylists[id] = .some(try await vault.playlist(id))
+            // From a newer version of the app.
+            default: break
             }
         }
-
-        if Task.isCancelled || folderURL != capturedURL {
-            Log.library.debug("Discarding stale/cancelled scan for \(capturedURL.lastPathComponent)")
-            return
+        if !newPlaylists.isEmpty {
+            playlists = Self.sorted(playlists.filter { newPlaylists[$0.id] == nil } + newPlaylists.values.compactMap { $0 })
         }
-
-        switch result.outcome {
-        case .success(let tracks):
-            // Empty is valid: the user switched to a folder with no audio.
-            Log.library.info("Rescan complete: \(tracks.count) tracks")
-            await ingest(tracks: tracks, persist: true)
-            let now = Date()
-            PersistenceManager.shared.saveLastSynced(now)
-            lastSynced = now
-        case .inaccessible:
-            // Transient access failure — keep the cached library.
-            Log.library.warning("Rescan could not access folder — keeping cached library")
-            return
+        if !newTracks.isEmpty {
+            ingest(tracks: tracks.filter { newTracks[$0.id] == nil } + newTracks.values.compactMap { $0 })
         }
-
-        if Task.isCancelled || folderURL != capturedURL { return }
-        let found = await MetadataLoader.scanPlaylists(in: capturedURL)
-        if Task.isCancelled || folderURL != capturedURL { return }
-        playlists = found
+        await refreshBlobs()
     }
 
-    /// Independent security-scoped access for scanning. The audio player
-    /// retains its own scope for playback so the two systems don't depend
-    /// on each other's lifetimes.
-    private func startScanAccess(_ url: URL) {
-        if let current = scanAccessURL {
-            if current == url { return }
-            current.stopAccessingSecurityScopedResource()
-        }
-        _ = url.startAccessingSecurityScopedResource()
-        scanAccessURL = url
+    /// Looks up again which files are on this device.
+    func refreshBlobs() async {
+        guard let vault, let elsewhere = try? await vault.engine.blobsElsewhere() else { return }
+        blobsElsewhere = Set(elsewhere)
+        revision += 1
     }
 
-    // MARK: - Playlists
+    // MARK: - Editing
 
-    func refreshPlaylistsFromDisk() {
-        guard let folderURL else { return }
-        Task {
-            playlists = await MetadataLoader.scanPlaylists(in: folderURL)
-        }
-    }
-
-    func savePlaylist(_ playlist: Playlist) {
-        Log.library.debug("Save playlist: \(playlist.name) (\(playlist.trackURLs.count) tracks)")
-        if let idx = playlists.firstIndex(where: { $0.id == playlist.id }) {
-            playlists[idx] = playlist
-        }
-        MetadataLoader.writePlaylist(playlist)
-    }
-
-    func deletePlaylists(at offsets: IndexSet) {
-        for idx in offsets {
-            Log.library.info("Delete playlist: \(playlists[idx].name)")
+    /// Saves an edit after those before it. When it fails, the library shows
+    /// again what is saved.
+    private func save(_ edit: @escaping @Sendable (MusicVault) async throws -> Void) {
+        guard let vault else { return }
+        let previous = editTask
+        editTask = Task { [weak self] in
+            await previous?.value
             do {
-                try FileManager.default.removeItem(at: playlists[idx].fileURL)
+                try await edit(vault)
+                self?.onEdit?()
             } catch {
-                Log.library.error("Failed to delete playlist file: \(error.localizedDescription)")
+                Log.library.error("Couldn't save an edit: \(error)")
+                self?.errorMessage = SyncMessage.text(for: error)
+                Task { try? await self?.reload() }
             }
         }
-        playlists.remove(atOffsets: offsets)
     }
 
+    /// Changes a playlist here. The caller saves the change.
+    private func change(_ id: EntityID, _ change: (inout Playlist) -> Void) {
+        guard let index = playlists.firstIndex(where: { $0.id == id }) else { return }
+        change(&playlists[index])
+    }
+
+    func deleteSongs(_ ids: Set<EntityID>) {
+        for playlist in playlists where playlist.entries.contains(where: { ids.contains($0.track) }) {
+            change(playlist.id) { $0.remove(Set($0.entries.filter { ids.contains($0.track) }.map(\.id))) }
+        }
+        ingest(tracks: tracks.filter { !ids.contains($0.id) })
+        save { try await $0.deleteSongs(ids) }
+    }
+
+    /// `nil` when the name is empty or the library isn't open.
+    @discardableResult
     func createPlaylist(name: String) -> Playlist? {
-        guard let folderURL else {
-            Log.library.warning("createPlaylist: no folder selected")
-            return nil
-        }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            Log.library.warning("createPlaylist: empty name rejected")
-            return nil
-        }
-        let playlist = MetadataLoader.createPlaylist(name: trimmed, in: folderURL)
-        Log.library.info("Created playlist: \(playlist.name)")
-        playlists.append(playlist)
-        playlists.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, vault != nil, let id = EntityID.random(kind: Playlist.kind) else { return nil }
+        let playlist = Playlist(id: id, name: name)
+        playlists = Self.sorted(playlists + [playlist])
+        save { try await $0.create(playlist) }
         return playlist
     }
 
+    func deletePlaylists(at offsets: IndexSet) {
+        let ids = offsets.map { playlists[$0].id }
+        playlists.removeAll { ids.contains($0.id) }
+        save { vault in for id in ids { try await vault.deletePlaylist(id) } }
+    }
+
+    /// Adds songs at the end of a playlist.
+    func add(_ tracks: [EntityID], to id: EntityID) {
+        guard !tracks.isEmpty, let entries = playlist(id)?.newEntries(for: tracks) else { return }
+        change(id) { $0.add(entries) }
+        save { try await $0.add(entries, to: id) }
+    }
+
+    func removeEntries(_ entries: Set<String>, from id: EntityID) {
+        guard !entries.isEmpty else { return }
+        change(id) { $0.remove(entries) }
+        save { try await $0.remove(entries, from: id) }
+    }
+
+    func moveEntries(from offsets: IndexSet, to destination: Int, in id: EntityID) {
+        guard let positions = playlist(id)?.positions(moving: offsets, to: destination), !positions.isEmpty else { return }
+        change(id) { $0.setPositions(positions) }
+        save { try await $0.setPositions(positions, in: id) }
+    }
+
+    private static func sorted(_ playlists: [Playlist]) -> [Playlist] {
+        playlists.sorted {
+            let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
+    }
+
+    // MARK: - Importing
+
+    /// Remembers the folder and imports its songs and playlists. Call it in
+    /// the picker's callback.
+    func importSongs(from pickedFolder: URL) {
+        folderBookmark.save(pickedFolder)
+        musicFolder = folderBookmark.load()
+        Task { await importAgain() }
+    }
+
+    /// Imports what's new in the folder that was picked last.
+    func importAgain() async {
+        guard let vault, let folder = musicFolder, !isImporting else { return }
+        isImporting = true
+        importProgress = nil
+        importSummary = nil
+        let isAccessing = folder.startAccessingSecurityScopedResource()
+        defer {
+            if isAccessing { folder.stopAccessingSecurityScopedResource() }
+            isImporting = false
+            importProgress = nil
+            importTask = nil
+        }
+        let task = Task {
+            try await FolderImporter(vault: vault).run(folder) { progress in
+                Task { @MainActor [weak self] in
+                    if self?.isImporting == true { self?.importProgress = progress }
+                }
+            }
+        }
+        importTask = task
+        do {
+            importSummary = try await task.value
+        } catch FolderImporter.Failure.inaccessible {
+            errorMessage = "The folder can't be opened. Choose it again."
+        } catch is CancellationError {
+            Log.library.info("Import cancelled")
+        } catch {
+            errorMessage = SyncMessage.text(for: error)
+        }
+        // Also what a stopped import added.
+        do { try await reload() } catch { errorMessage = SyncMessage.text(for: error) }
+        onEdit?()
+    }
+
+    func cancelImport() { importTask?.cancel() }
+
     // MARK: - Indexing
 
-    private func ingest(tracks: [Track], persist: Bool) async {
-        var byURL: [URL: Track] = [:]
+    private func ingest(tracks: [Track]) {
+        var byID: [EntityID: Track] = [:]
         var keys: [String] = []
-        byURL.reserveCapacity(tracks.count)
+        byID.reserveCapacity(tracks.count)
         keys.reserveCapacity(tracks.count)
         for t in tracks {
-            byURL[t.url.standardized] = t
+            byID[t.id] = t
             keys.append((t.title + " " + t.artist + " " + t.album).lowercased())
         }
         self.tracks = tracks
-        self.tracksByURL = byURL
+        self.tracksByID = byID
         self.searchKeys = keys
-        if persist {
-            await PersistenceManager.shared.saveLibraryAsync(tracks)
-        }
         scheduleApply(immediate: true)
     }
 
@@ -362,7 +382,7 @@ final class LibraryStore {
     /// Test-only: replaces the in-memory library and waits for the display
     /// pipeline to settle. Skips disk I/O so tests stay fast and isolated.
     func _testSeedTracks(_ tracks: [Track]) async {
-        await ingest(tracks: tracks, persist: false)
+        ingest(tracks: tracks)
         await applyTask?.value
     }
 
@@ -373,10 +393,9 @@ final class LibraryStore {
         await applyTask?.value
     }
 
-    /// Test-only: assigns `folderURL` directly so playlist CRUD tests can
-    /// run against a temp directory.
-    func _testSetFolderURL(_ url: URL?) {
-        folderURL = url
+    /// Test-only: waits until every edit so far is saved.
+    func _testWaitForEdits() async {
+        await editTask?.value
     }
     #endif
 

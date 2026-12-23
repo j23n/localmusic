@@ -1,42 +1,24 @@
-import CryptoKit
 import Foundation
+import SyncKit
 
-/// Slim representation of a single audio file. Heavy payloads (artwork bytes,
-/// lyrics) are stored out-of-band in `ArtworkCache` / `LyricsCache` and looked
-/// up on demand. The `id` is derived from the file URL so it stays stable
-/// across rescans, which lets SwiftUI Lists preserve identity (no flicker /
-/// scroll jump) when the library is re-loaded.
-struct Track: Identifiable, Codable, Hashable, Sendable {
-    let id: UUID
-    let url: URL
+/// A song in the library: the fields that lists and the player show. Its
+/// audio, artwork and lyrics stay in SyncKit and are read when they're needed.
+///
+/// The ID is `track:<SHA-256 of the audio file>`, so importing a file again,
+/// or on another device, finds the same song.
+struct Track: Identifiable, Hashable, Sendable {
+    static let kind = "track"
+
+    let id: EntityID
     var title: String
     var artist: String
     var album: String
+    /// In seconds.
     var duration: Double
-    var hasArtwork: Bool
+    /// The imported file's extension, such as `mp3`. It says how to decode
+    /// the audio.
+    var fileExtension: String
+    var audio: BlobReference
+    var artwork: BlobReference?
     var hasLyrics: Bool
-
-    /// Stable UUID derived from the file path: a SHA-256 truncated to 16
-    /// bytes with RFC 4122 variant + version-5 nibbles set so the value is
-    /// a syntactically valid UUID. (It is not a strict v5 UUID — there's no
-    /// namespace input — but Foundation only cares about the layout.)
-    static func stableID(for url: URL) -> UUID {
-        let path = url.standardized.path
-        let digest = SHA256.hash(data: Data(path.utf8))
-        var bytes = Array(digest.prefix(16))
-        bytes[6] = (bytes[6] & 0x0F) | 0x50
-        bytes[8] = (bytes[8] & 0x3F) | 0x80
-        return UUID(uuid: (bytes[0],  bytes[1],  bytes[2],  bytes[3],
-                           bytes[4],  bytes[5],  bytes[6],  bytes[7],
-                           bytes[8],  bytes[9],  bytes[10], bytes[11],
-                           bytes[12], bytes[13], bytes[14], bytes[15]))
-    }
-
-    static func == (lhs: Track, rhs: Track) -> Bool {
-        lhs.id == rhs.id
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
 }

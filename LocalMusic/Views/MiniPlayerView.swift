@@ -23,8 +23,7 @@ struct MiniPlayerView: View {
 
             HStack(spacing: 12) {
                 ArtworkView(
-                    trackURL: player.currentTrack?.url,
-                    hasArtwork: player.currentTrack?.hasArtwork ?? false,
+                    artwork: player.currentTrack?.artwork,
                     pointSize: 48
                 )
                 .frame(width: 48, height: 48)
@@ -54,7 +53,10 @@ struct MiniPlayerView: View {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.title2)
                         .contentTransition(.symbolEffect(.replace))
+                        .opacity(player.isDownloading ? 0 : 1)
+                        .overlay { if player.isDownloading { ProgressView() } }
                 }
+                .disabled(player.isDownloading)
                 .padding(.horizontal, 4)
 
                 Button { player.next() } label: {

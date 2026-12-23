@@ -1,4 +1,5 @@
 import Foundation
+import SyncKit
 
 /// Pure value-type state machine for the playback queue: track ordering,
 /// shuffle, and repeat. Kept free of `AVPlayer` so the logic can be unit
@@ -96,12 +97,12 @@ struct PlaybackQueue: Equatable {
         return advance()
     }
 
-    /// Remap queue entries by URL after a library rescan so title/artist/
+    /// Remap queue entries by ID after the library changed so title/artist/
     /// album/duration stay current. `currentIndex` and the shuffle layout
     /// are preserved; tracks the lookup doesn't know about are left as-is.
-    mutating func refreshTrackMetadata(using lookup: (URL) -> Track?) {
+    mutating func refreshTrackMetadata(using lookup: (EntityID) -> Track?) {
         func remap(_ tracks: [Track]) -> [Track] {
-            tracks.map { lookup($0.url.standardized) ?? $0 }
+            tracks.map { lookup($0.id) ?? $0 }
         }
         currentQueue = remap(currentQueue)
         unshuffledQueue = remap(unshuffledQueue)
@@ -141,7 +142,7 @@ struct PlaybackQueue: Equatable {
     /// Toggle the shuffle flag. When turning shuffle on, the supplied
     /// `currentTrackID` (if present in the queue) is pinned at index 0 so the
     /// listener doesn't experience an abrupt track change.
-    mutating func toggleShuffle(currentTrackID: UUID?) {
+    mutating func toggleShuffle(currentTrackID: EntityID?) {
         shuffleEnabled.toggle()
         guard !currentQueue.isEmpty,
               let id = currentTrackID,
