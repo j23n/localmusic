@@ -70,19 +70,19 @@ struct PlaylistPage: View {
                         .help("It was deleted on another device, or hasn't arrived yet.")
                 }
             }
-            .width(min: 180, ideal: 340)
+            .width(min: 180, ideal: 190)
             TableColumn("Artist") { row in
                 if let track = row.track { TextCell(text: track.artist, track: track) }
             }
-            .width(min: 90, ideal: 190)
+            .width(min: 90, ideal: 130)
             TableColumn("Album") { row in
                 if let track = row.track { TextCell(text: track.album, track: track, isSecondary: true) }
             }
-            .width(min: 90, ideal: 200)
+            .width(min: 90, ideal: 130)
             TableColumn("Time") { row in
                 if let track = row.track { TimeCell(track: track) }
             }
-            .width(min: 80, ideal: 90, max: 120)
+            .width(min: 80, ideal: 80, max: 120)
             .alignment(.trailing)
         } rows: {
             ForEach(rows) { row in
@@ -220,7 +220,7 @@ struct AddTracksSheet: View {
             .overlay { if tracks.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) } }
         }
         .task(id: query) { tracks = byTitle(library.searchTracks(query: query)) }
-        .frame(width: 520, height: 520)
+        .frame(width: 520, height: 420)
         .navigationTitle("Add Tracks")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

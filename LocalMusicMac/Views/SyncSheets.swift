@@ -60,7 +60,7 @@ struct JoinSheet: View {
                 Text("Choose the sync folder that your other devices use. Then open Settings on one of them, choose Add a Device, and type the code it shows.")
                     .foregroundStyle(.secondary)
                 FolderBox()
-                CodeField(title: "Code from your other device", text: $setup.text)
+                CodeField(title: "Code from your other device", groups: 5, text: $setup.text)
                     .onSubmit { if canContinue { setup.begin() } }
                 if setup.hasLibrary { KeepLibraryToggle(keepsLibrary: $setup.keepsLibrary) }
             case .looking, .joined:
@@ -166,7 +166,7 @@ struct RecoverSheet: View {
                 Text("Type the code you saved when you turned on sync.")
                     .foregroundStyle(.secondary)
                 FolderBox()
-                CodeField(title: "Recovery code", text: $setup.text)
+                CodeField(title: "Recovery code", groups: 8, text: $setup.text)
                     .onSubmit { Task { await setup.look() } }
                     .disabled(setup.isWorking)
             } else {
@@ -239,7 +239,7 @@ struct ChangeCodeSheet: View {
 
     var body: some View {
         SetupSheet(title: "Change Recovery Code", isWorking: setup.isWorking, onCancel: { dismiss() }) {
-            CodeField(title: "Current recovery code", text: $setup.text)
+            CodeField(title: "Current recovery code", groups: 8, text: $setup.text)
             Divider()
             NewRecoveryCode(code: setup.newCode, isSaved: $setup.isSaved)
             Text("Keep the old code until this is done.").foregroundStyle(.secondary)
@@ -350,12 +350,14 @@ private struct CodeBox: View {
 
 private struct CodeField: View {
     let title: String
+    /// How many groups of four characters the code has.
+    let groups: Int
     @Binding var text: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-            TextField(title, text: $text, prompt: Text("XXXX XXXX XXXX"))
+            TextField(title, text: $text, prompt: Text(Array(repeating: "XXXX", count: groups).joined(separator: " ")))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .font(.body.monospaced())

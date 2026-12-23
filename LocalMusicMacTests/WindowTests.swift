@@ -9,58 +9,10 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct WindowTests {
-    private struct Song {
-        let title: String, artist: String, album: String, duration: Double, hue: CGFloat
-    }
-
-    private static let songs = [
-        Song(title: "Blue Hour", artist: "Mira Vale", album: "Northern Light", duration: 221, hue: 0.60),
-        Song(title: "Carousel", artist: "The Paper Kites Club", album: "Fairground", duration: 187, hue: 0.08),
-        Song(title: "Driftwood", artist: "Mira Vale", album: "Northern Light", duration: 254, hue: 0.60),
-        Song(title: "Echo Park", artist: "Sunday Radio", album: "Long Way Home", duration: 203, hue: 0.33),
-        Song(title: "Falling Slow", artist: "Ines Okoro", album: "Rooms", duration: 312, hue: 0.80),
-        Song(title: "Golden Mile", artist: "Sunday Radio", album: "Long Way Home", duration: 176, hue: 0.33),
-        Song(title: "Harbor", artist: "Ines Okoro", album: "Rooms", duration: 3765, hue: 0.80),
-        Song(title: "Kite Weather", artist: "The Paper Kites Club", album: "Fairground", duration: 198, hue: 0.08)
-    ]
-
-    private static func artwork(_ hue: CGFloat) throws -> Data {
-        let color = NSColor(hue: hue, saturation: 0.65, brightness: 0.75, alpha: 1).cgColor
-        return try Fixtures.picture(width: 600, height: 600) { context in
-            context.setFillColor(color)
-            context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
-            context.setFillColor(CGColor(gray: 1, alpha: 0.35))
-            context.fillEllipse(in: CGRect(x: 150, y: 150, width: 300, height: 300))
-        }
-    }
-
-    /// An app with eight songs and three playlists. Some audio isn't there.
+    /// An app with the sample library.
     private func app(_ folder: TestFolder) async throws -> AppModel {
-        let vault = try folder.vault("Studio Mac"), shared = SharedArtwork()
-        var ids: [EntityID] = []
-        for song in Self.songs {
-            let file = try folder.file("import/\(song.title).mp3", Data(song.title.utf8))
-            var metadata = SongMetadata(title: song.title)
-            (metadata.artist, metadata.album, metadata.duration) = (song.artist, song.album, song.duration)
-            metadata.artwork = try Self.artwork(song.hue)
-            metadata.lyrics = TrackLyrics(synced: (0..<12).map { SyncedLyricLine(timestamp: Double($0) * 5, text: "Line \($0 + 1) of \(song.title)") })
-            let id = try MusicVault.trackID(forFileAt: file)
-            _ = try await vault.addSong(id, fileAt: file, metadata: metadata, artwork: shared)
-            ids.append(id)
-        }
-        let defaults = try #require(UserDefaults(suiteName: "WindowTests"))
-        let app = AppModel(sync: SyncStore(bookmark: FolderBookmark(key: "none", userDefaults: defaults), defaults: defaults))
-        await app.library.open { vault }
-        app.library.sortOption = .title
-        app.player.use(vault.engine, artwork: app.library.artwork)
-        await app.sync.start(app.library)
-        for (name, songs) in [("Morning Coffee", [0, 1, 3, 4, 7]), ("Night Drive", [2, 6]), ("Running", [5, 3, 1, 0])] {
-            let playlist = try #require(app.library.createPlaylist(name: name))
-            app.library.add(songs.map { ids[$0] }, to: playlist.id)
-        }
-        await app.library._testWaitForEdits()
-        await app.library._testWaitForApply()
-        return app
+        let sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
+        return AppModel(player: sample.player, library: sample.library, sync: sample.sync)
     }
 
     private func show(_ view: some View, _ app: AppModel, _ name: String, size: CGSize, isDark: Bool = false) async throws {
@@ -113,7 +65,7 @@ struct WindowTests {
         app.player.currentTrack = app.library.displayTracks[3]
         try await show(MainWindow(), app, "library", size: Self.large)
         try await show(MainWindow(), app, "library-dark", size: Self.large, isDark: true)
-        try await show(MainWindow(), app, "library-small", size: CGSize(width: 760, height: 480))
+        try await show(MainWindow(), app, "library-small", size: CGSize(width: 880, height: 480))
     }
 
     @Test func playlist() async throws {

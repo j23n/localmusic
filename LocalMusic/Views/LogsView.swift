@@ -203,7 +203,9 @@ struct LogsView: View {
 enum ShareSheet {
     static func present(items: [Any]) {
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+        // An iPad can show the app in more than one window.
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
               let window = scene.keyWindow else { return }
         var topVC = window.rootViewController
         while let presented = topVC?.presentedViewController {

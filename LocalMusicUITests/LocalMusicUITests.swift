@@ -29,8 +29,15 @@ final class LocalMusicUITests: XCTestCase {
         try FileManager.default.removeItem(at: music)
         play("First Song")
         keepScreenshot("2 Now Playing")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        waitForWidth { $0.width > $0.height }
+        XCTAssertTrue(app.buttons["Repeat"].firstMatch.isHittable)
+        keepScreenshot("2 Now Playing on Its Side")
+        XCUIDevice.shared.orientation = .portrait
+        waitForWidth { $0.width < $0.height }
 
-        app.tabBars.buttons["Library"].tap()
+        openTab("Library")
         try turnOnSync()
         let files = try waitForUpload(to: shared, atLeast: 2 * audio.count)
         keepScreenshot("4 Sync")
@@ -43,7 +50,7 @@ final class LocalMusicUITests: XCTestCase {
         app.launch()
         waitFor(button("First Song"))
         play("Second Song")
-        app.tabBars.buttons["Playlists"].tap()
+        openTab("Playlists")
         waitFor(button("Road Trip")).tap()
         waitFor(app.staticTexts["Second Song"].firstMatch)
         keepScreenshot("5 Playlist")
@@ -54,7 +61,7 @@ final class LocalMusicUITests: XCTestCase {
     /// Plays a song, and waits until its time goes on.
     private func play(_ title: String) {
         button(title).tap()
-        app.tabBars.buttons["Now Playing"].tap()
+        openTab("Now Playing")
         waitFor(app.staticTexts[title].firstMatch)
         waitFor(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "0:(0[2-9]|1[0-9])")).firstMatch)
     }
@@ -99,6 +106,12 @@ final class LocalMusicUITests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// An iPad's tabs are at the top, and aren't always in a tab bar.
+    private func openTab(_ name: String) {
+        let inTabBar = app.tabBars.buttons[name].firstMatch
+        (inTabBar.exists ? inTabBar : waitFor(app.buttons[name].firstMatch)).tap()
+    }
+
     /// The first button whose label has `text`. A row's label joins its texts.
     private func button(_ text: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
@@ -111,6 +124,13 @@ final class LocalMusicUITests: XCTestCase {
             XCTFail("Not there: \(element)\n\(app.debugDescription)", file: file, line: line)
         }
         return element
+    }
+
+    /// Waits until the device has turned and the app has followed.
+    private func waitForWidth(_ isRight: (CGRect) -> Bool) {
+        for _ in 0..<20 where !isRight(app.frame) { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertTrue(isRight(app.frame))
+        Thread.sleep(forTimeInterval: 1)
     }
 
     private func scroll(to element: XCUIElement) {

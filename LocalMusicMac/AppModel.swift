@@ -166,8 +166,8 @@ final class AppModel {
         exportTask = Task {
             do {
                 let summary = try await LibraryExporter(engine: engine).run(tracks, playlists: playlists, into: parent) { progress in
-                    Task { @MainActor [weak self] in
-                        if self?.exportProgress != nil { self?.exportProgress = progress }
+                    Task { @MainActor in
+                        if self.exportProgress != nil { self.exportProgress = progress }
                     }
                 }
                 if !summary.failed.isEmpty { library.errorMessage = ExportText.failed(summary.failed) }
