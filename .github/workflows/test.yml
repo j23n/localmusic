@@ -160,8 +160,9 @@ jobs:
           done &
           xcodebuild test \
             -project LocalMusic.xcodeproj \
-            -scheme LocalMusicMac \
+            -scheme LocalMusic \
             -destination "platform=macOS" \
+            -only-testing:LocalMusicTests \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \

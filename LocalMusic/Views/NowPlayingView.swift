@@ -17,7 +17,7 @@ struct NowPlayingView: View {
             if let track = player.currentTrack {
                 nowPlayingContent(track: track)
                     .navigationTitle("Now Playing")
-                    .navigationBarTitleDisplayMode(.inline)
+                    .inlineTitle()
                     .task(id: track.id) {
                         await loadAuxiliary(for: track)
                     }
@@ -41,7 +41,7 @@ struct NowPlayingView: View {
                         .padding(.horizontal, 40)
                 }
                 .navigationTitle("Now Playing")
-                .navigationBarTitleDisplayMode(.inline)
+                .inlineTitle()
             }
         }
     }
@@ -182,6 +182,7 @@ struct NowPlayingView: View {
                     }
                 )
                 .tint(.primary)
+                .labelsHidden()
 
                 HStack {
                     Text(SongTime.text(displayedTime))
@@ -258,6 +259,7 @@ struct NowPlayingView: View {
                 .accessibilityAddTraits(player.repeatMode != .off ? .isSelected : [])
             }
         }
+        .buttonStyle(.borderless)
     }
 
     // MARK: - Artwork

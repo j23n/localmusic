@@ -1,58 +1,53 @@
 import SwiftUI
+import SyncKit
 
+/// The playlists in a narrow window.
 struct PlaylistsView: View {
     // Doesn't observe `AudioPlayerManager` for the same reason as `LibraryView`:
     // playback ticks shouldn't re-render the playlist list.
+    @Environment(AppModel.self) private var app
     @Environment(LibraryStore.self) private var library
-    @State private var showNewPlaylistAlert = false
-    @State private var newPlaylistName = ""
+
+    private var path: Binding<[EntityID]> {
+        Binding(
+            get: { app.openPlaylist.map { [$0] } ?? [] },
+            set: { app.page = $0.last.map { AppModel.Page.playlist($0) } ?? .playlists }
+        )
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: path) {
             Group {
                 if library.playlists.isEmpty {
                     emptyState
                 } else {
                     List {
                         ForEach(library.playlists) { playlist in
-                            NavigationLink {
-                                PlaylistDetailView(id: playlist.id)
-                            } label: {
-                                playlistRow(playlist)
-                            }
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(.vertical, 0)
+                            NavigationLink(value: playlist.id) { playlistRow(playlist) }
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(.vertical, 0)
+                                .contextMenu {
+                                    Button("Delete Playlist", systemImage: "trash", role: .destructive) { delete(playlist) }
+                                }
                         }
-                        .onDelete { offsets in
-                            library.deletePlaylists(at: offsets)
-                        }
+                        .onDelete { library.deletePlaylists(at: $0) }
                     }
-                    .listStyle(.plain)
-                    .listSectionSpacing(.compact)
-                    .environment(\.defaultMinListRowHeight, 0)
+                    .denseList()
                 }
             }
             .navigationTitle("Playlists")
+            .navigationDestination(for: EntityID.self) { PlaylistDetailView(id: $0) }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        newPlaylistName = ""
-                        showNewPlaylistAlert = true
-                    } label: {
-                        Label("New Playlist", systemImage: "plus")
-                    }
-                    .disabled(library.status != .ready)
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New Playlist", systemImage: "plus") { app.newPlaylistSongs = [] }
                 }
             }
-            .alert("New Playlist", isPresented: $showNewPlaylistAlert) {
-                TextField("Playlist name", text: $newPlaylistName)
-                Button("Cancel", role: .cancel) { }
-                Button("Create") {
-                    library.createPlaylist(name: newPlaylistName)
-                }
-            } message: {
-                Text("Enter a name for the new playlist.")
-            }
+        }
+    }
+
+    private func delete(_ playlist: Playlist) {
+        if let index = library.playlists.firstIndex(where: { $0.id == playlist.id }) {
+            library.deletePlaylists(at: IndexSet(integer: index))
         }
     }
 

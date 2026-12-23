@@ -1,75 +1,111 @@
 import SwiftUI
 
-/// What a window shows: tabs, or the Mac app's sidebar and tables on an iPad
-/// with enough room. A narrow window on an iPad gets the tabs too.
+/// A window of the app. Its width alone decides what it shows: a sidebar,
+/// tables and a player bar, or tabs. That's the same on every device, so a
+/// small window on a Mac has tabs, too.
 struct AppWindow: View {
     @State private var app: AppModel
-    @State private var tab: MainTabs.Page
     /// Tries to open the library again, or with `true` deletes this device's
     /// copy first.
     private let onRetry: (_ startingOver: Bool) async -> Void
     @Environment(LibraryStore.self) private var library
+    @Environment(SyncStore.self) private var sync
     @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
+    /// `nil` until the window has its size.
+    @State private var width: CGFloat?
+    @State private var importSummary: String?
 
-    init(app: AppModel, tab: MainTabs.Page = .library, onRetry: @escaping (_ startingOver: Bool) async -> Void) {
+    /// What the sidebar and a table with its four columns need.
+    static let wideWidth: CGFloat = 700
+
+    init(app: AppModel, onRetry: @escaping (_ startingOver: Bool) async -> Void) {
         _app = State(initialValue: app)
-        _tab = State(initialValue: tab)
         self.onRetry = onRetry
     }
 
-    /// A large iPhone on its side is wide, but not high enough.
-    private var isWide: Bool { widthClass == .regular && UIDevice.current.userInterfaceIdiom == .pad }
+    private var isEmpty: Bool { library.tracks.isEmpty && library.playlists.isEmpty }
 
-    private var hasLibrary: Bool { library.status == .ready && !(library.tracks.isEmpty && library.playlists.isEmpty) }
+    /// An iPhone on its side is wide, but not high enough.
+    private var isWide: Bool {
+        (width ?? 0) >= Self.wideWidth && widthClass != .compact && heightClass != .compact
+    }
 
     var body: some View {
-        Group {
-            if !isWide {
-                MainTabs(page: $tab, onRetry: onRetry)
-            } else if hasLibrary {
-                PadWindow()
-            } else {
-                // Opening, the first import, or what went wrong.
-                LibraryView(onRetry: onRetry)
+        let songsToDelete = app.songsToDelete
+        content
+            // Also lets a Mac's window become smaller than the sidebar and the
+            // tables, which then make room for the tabs.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .modifier(NewPlaylistPrompt())
+            // On an iPad, a confirmation dialog would point at the whole window.
+            .alert(
+                WindowText.deleteTitle(songsToDelete),
+                isPresented: Binding(get: { !songsToDelete.isEmpty }, set: { if !$0 { app.songsToDelete = [] } })
+            ) {
+                Button("Delete", role: .destructive) { library.deleteSongs(Set(songsToDelete.map(\.id))) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(WindowText.deleteMessage(songsToDelete, phase: sync.phase, devices: sync.devices.count))
             }
-        }
-        .environment(app)
-        .onChange(of: isWide) { _, isWide in
-            if isWide {
-                if tab == .nowPlaying { app.page = .nowPlaying } else if app.page == .nowPlaying { app.page = .library }
-            } else {
-                tab = switch app.page ?? .library {
-                case .library: .library
-                case .nowPlaying: .nowPlaying
-                case .playlist: .playlists
-                }
+            .modifier(TransferAlerts(importSummary: $importSummary))
+            .errorAlert(Binding(get: { library.errorMessage }, set: { library.errorMessage = $0 }))
+            #if os(iOS)
+            .sheet(item: $app.settingsSheet) { SettingsView(part: $0).environment(app) }
+            #endif
+            .importPicker(isPresented: $app.isPickingImport)
+            .exportPicker($app.pendingExport)
+            .onChange(of: library.importSummary) { _, new in
+                // The settings say it themselves.
+                if let new, app.settingsSheet == nil { importSummary = ImportText.summary(new) }
+            }
+            .onChange(of: library.playlists) { _, _ in
+                app.leaveDeletedPlaylist(for: isWide ? .library : .playlists)
+            }
+            .environment(app)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch library.status {
+        case .opening:
+            ProgressView()
+        case .failed(let message, let isUnreadable):
+            LibraryFailedView(message: message, isUnreadable: isUnreadable, onRetry: onRetry)
+        case .ready where isEmpty:
+            WelcomeView()
+        case .ready:
+            if width != nil {
+                if isWide { LibraryWindow() } else { MainTabs() }
             }
         }
     }
 }
 
-/// The window with a sidebar, with an iPad's sheets.
-private struct PadWindow: View {
+/// Says what an import or an export did.
+private struct TransferAlerts: ViewModifier {
+    @Binding var importSummary: String?
     @Environment(AppModel.self) private var app
-    @Environment(LibraryStore.self) private var library
 
-    var body: some View {
+    func body(content: Content) -> some View {
         @Bindable var app = app
-        LibraryWindow()
-            .sheet(item: $app.sheet) { sheet in
-                switch sheet {
-                case .settings: SettingsView()
-                case .sync: SyncSheet()
-                }
+        content
+            .alert("Import Finished", isPresented: $importSummary.isSet()) {
+                Button("OK") {}
+            } message: {
+                Text(importSummary ?? "")
             }
-            .sheet(isPresented: $app.isPickingImport) {
-                DocumentPicker { library.importSongs(from: $0) }
+            .alert("Export Finished", isPresented: $app.exportSummary.isSet()) {
+                Button("OK") {}
+            } message: {
+                Text(app.exportSummary ?? "")
             }
     }
 }
 
 /// Asks for the name of a new playlist.
-struct NewPlaylistPrompt: ViewModifier {
+private struct NewPlaylistPrompt: ViewModifier {
     @Environment(AppModel.self) private var app
     @State private var name = ""
 
@@ -91,39 +127,29 @@ struct NewPlaylistPrompt: ViewModifier {
     }
 }
 
-/// Settings › Sync in a sheet of its own.
-struct SyncSheet: View {
-    @Environment(\.dismiss) private var dismiss
+/// What the window shows when the library doesn't open.
+private struct LibraryFailedView: View {
+    let message: String
+    let isUnreadable: Bool
+    let onRetry: (_ startingOver: Bool) async -> Void
+    @State private var isConfirming = false
 
     var body: some View {
-        NavigationStack {
-            SyncView()
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                }
+        ContentUnavailableView {
+            Label("Library Can't Be Opened", systemImage: "lock.trianglebadge.exclamationmark")
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Try Again") { Task { await onRetry(false) } }
+                .buttonStyle(.borderedProminent)
+            if isUnreadable {
+                Button("Start Over…", role: .destructive) { isConfirming = true }
+            }
         }
-    }
-}
-
-/// Opens the settings. A dot says that something there needs attention.
-struct SettingsButton: View {
-    let action: () -> Void
-    @Environment(SyncStore.self) private var sync
-    @AppStorage("crashReportingEnabled") private var crashReportingEnabled = false
-    private let crashService = CrashDiagnosticsService.shared
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "gear")
-                .overlay(alignment: .topTrailing) {
-                    if !sync.warnings.isEmpty || crashReportingEnabled && crashService.hasPendingCrash {
-                        Circle()
-                            .fill(Color.red)
-                            .frame(width: 8, height: 8)
-                            .offset(x: 4, y: -4)
-                    }
-                }
+        .confirmationDialog("Delete the copy on \(Device.this)?", isPresented: $isConfirming, titleVisibility: .visible) {
+            Button("Delete and Start Over", role: .destructive) { Task { await onRetry(true) } }
+        } message: {
+            Text("Songs and changes that hadn't synced are lost. Then import your folder again, or add \(Device.this) to your synced library.")
         }
-        .accessibilityLabel("Settings")
     }
 }

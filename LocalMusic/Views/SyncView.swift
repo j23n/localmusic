@@ -12,57 +12,47 @@ struct SyncView: View {
     }
 
     @State private var sheet: Sheet?
-    @State private var showFolderPicker = false
     @State private var removing: SyncDevice?
-    @State private var isRemovingDownloads = false
     @State private var error: String?
 
+    private var hasLibrary: Bool { !library.tracks.isEmpty || !library.playlists.isEmpty }
+
     var body: some View {
-        List {
+        Form {
             if !sync.warnings.isEmpty { warningsSection }
-            folderSection
             switch sync.phase {
-            case .off: if sync.folder != nil { setUpSection }
+            case .off: setUpSection
             case .removed: removedSection
             case .catchingUp, .on:
                 statusSection
                 devicesSection
-                songsSection
-                recoverySection
             }
         }
+        .formStyle(.grouped)
         .navigationTitle("Sync")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .disabled(library.status != .ready)
         .task { await sync.refresh() }
-        .sheet(isPresented: $showFolderPicker) {
-            DocumentPicker { sync.pickFolder($0) }
-        }
         .sheet(item: $sheet) { sheet in
-            NavigationStack {
-                if let engine = sync.engine {
-                    switch sheet {
-                    case .start: StartSyncView(engine: engine)
-                    case .join: JoinSyncView(engine: engine, hasLibrary: hasLibrary)
-                    case .recover: RecoverSyncView(engine: engine, hasLibrary: hasLibrary && sync.phase == .off)
-                    case .addDevice: AddDeviceView(engine: engine)
-                    case .changeCode: ChangeRecoveryCodeView(engine: engine)
-                    }
+            if let engine = sync.engine {
+                switch sheet {
+                case .start: StartSyncView(engine: engine)
+                case .join: JoinSyncView(engine: engine, hasLibrary: hasLibrary)
+                case .recover: RecoverSyncView(engine: engine, hasLibrary: hasLibrary && sync.phase == .off)
+                case .addDevice: AddDeviceView(engine: engine)
+                case .changeCode: ChangeRecoveryCodeView(engine: engine)
                 }
             }
-            .interactiveDismissDisabled()
         }
-        .confirmationDialog("Remove “\(removing?.name ?? "")”?", isPresented: Binding(
-            get: { removing != nil }, set: { if !$0 { removing = nil } }
-        ), titleVisibility: .visible, presenting: removing) { device in
+        .confirmationDialog(
+            "Remove “\(removing?.name ?? "")”?", isPresented: $removing.isSet(), titleVisibility: .visible, presenting: removing
+        ) { device in
             Button("Remove Device", role: .destructive) { run { try await sync.remove(device.id) } }
         } message: { _ in
             Text("It keeps the songs it has, but gets nothing new.")
         }
         .errorAlert($error)
     }
-
-    private var hasLibrary: Bool { !library.tracks.isEmpty || !library.playlists.isEmpty }
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
         Task {
@@ -72,129 +62,92 @@ struct SyncView: View {
 
     // MARK: - Sections
 
-    private var folderSection: some View {
-        Section {
-            Button {
-                showFolderPicker = true
-            } label: {
-                LabeledContent {
-                    Text(sync.folder?.lastPathComponent ?? "Not selected")
-                } label: {
-                    Label("Sync Folder", systemImage: "folder")
-                }
-            }
-            .tint(.primary)
-            // The library stays in the folder it was started in. It can only
-            // be picked again when it got lost.
-            .disabled(sync.folder != nil && sync.phase != .off && sync.problem == nil)
-        } footer: {
-            Text("Choose the same folder on all your devices, such as one in iCloud Drive or one that Syncthing keeps in step. Only your devices can read what LocalMusic puts there.")
-        }
-    }
-
     private var setUpSection: some View {
         Section {
-            Button("Turn On Sync") { sheet = .start }
-            Button("Add This Device to a Synced Library") { sheet = .join }
-            Button("Use a Recovery Code") { sheet = .recover }
+            SyncFolderRow()
+            ActionRow("First device", "Starts a synced library with the songs on \(Device.this).", button: "Turn On Sync", asksMore: true) {
+                sheet = .start
+            }
+            ActionRow("Another device already syncs", "Adds \(Device.this) to its library.", button: "Join Your Other Devices", asksMore: true) {
+                sheet = .join
+            }
+            recoverRow
         } footer: {
-            Text("Turn on sync on your first device. On the others, add the device. The recovery code is for when you've lost all of them.")
+            Text("Your library is only on \(Device.this). Choose a folder that all your devices can reach, such as one in iCloud Drive or one that Syncthing keeps in step. Everything in it is end-to-end encrypted.")
         }
     }
 
     private var removedSection: some View {
         Section {
-            Button("Add This Device Again") { sheet = .join }
-            Button("Use a Recovery Code") { sheet = .recover }
+            SyncFolderRow()
+            ActionRow("Add \(Device.this) again", "With a code from one of your other devices.", button: "Join Your Other Devices", asksMore: true) {
+                sheet = .join
+            }
+            recoverRow
         } header: {
-            Text("This device was removed")
+            Text("Sync Has Stopped")
         } footer: {
-            Text("Another of your devices removed this one. The library on it stays, but no longer syncs.")
+            Text("Another of your devices removed \(Device.this). The library on it stays, but no longer syncs.")
+        }
+    }
+
+    private var recoverRow: some View {
+        ActionRow("Lost all your devices", "Opens your library with the recovery code.", button: "Use Recovery Code", asksMore: true) {
+            sheet = .recover
         }
     }
 
     private var statusSection: some View {
         Section {
-            Button {
-                Task { await sync.sync() }
-            } label: {
-                LabeledContent {
-                    if sync.isSyncing { ProgressView() }
-                } label: {
-                    Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
-                }
-            }
-            .disabled(sync.isSyncing)
-            if let lastSynced = sync.lastSynced {
-                LabeledContent("Last Synced", value: lastSynced, format: .dateTime)
-            }
-            if sync.phase == .catchingUp { Text("Getting your library…").foregroundStyle(.secondary) }
-            if sync.uploadsLeft > 0 { LabeledContent("Files to Upload", value: sync.uploadsLeft, format: .number) }
-            if sync.downloadsLeft > 0 { LabeledContent("Files to Download", value: sync.downloadsLeft, format: .number) }
+            SyncFolderRow()
+            ActionRow("Last synced", lastSynced, button: "Sync Now") { Task { await sync.sync() } }
+                .disabled(sync.isSyncing)
+            if sync.uploadsLeft > 0 { LabeledContent("Files to upload", value: sync.uploadsLeft, format: .number) }
+            if sync.downloadsLeft > 0 { LabeledContent("Files to download", value: sync.downloadsLeft, format: .number) }
             if let problem = sync.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             }
+            ActionRow("Recovery code", "It's the only way back in if you lose every device.", button: "Change Recovery Code", asksMore: true) {
+                sheet = .changeCode
+            }
+            .disabled(sync.phase != .on)
+        } footer: {
+            Text("Everything in the sync folder is end-to-end encrypted.")
         }
+    }
+
+    private var lastSynced: String {
+        if sync.phase == .catchingUp { return "Getting your library…" }
+        if sync.isSyncing { return "Syncing…" }
+        #if os(macOS)
+        return sync.lastSynced?.formatted(.dateTime.day().month().hour().minute()) ?? "Not yet"
+        #else
+        return sync.lastSynced.map { "Last synced \($0.formatted(.dateTime.day().month().hour().minute()))" } ?? "Not synced yet"
+        #endif
     }
 
     private var devicesSection: some View {
         Section("Devices") {
             ForEach(sync.devices) { device in
-                VStack(alignment: .leading, spacing: 2) {
+                LabeledContent {
+                    if !device.isThisDevice {
+                        Button("Remove…") { removing = device }
+                            .accessibilityLabel("Remove \(device.name)")
+                    }
+                } label: {
                     Text(device.name)
-                    Text(device.isThisDevice ? "This device" : device.lastSynced.map {
-                        "Last synced \($0.formatted(.relative(presentation: .named)))"
-                    } ?? "Hasn't synced yet")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .swipeActions {
-                    if !device.isThisDevice {
-                        Button("Remove") { removing = device }.tint(.red)
-                    }
-                }
-                .contextMenu {
-                    if !device.isThisDevice {
-                        Button("Remove Device", systemImage: "trash", role: .destructive) { removing = device }
-                    }
+                    Text(Self.lastSeen(device))
                 }
             }
-            Button("Add a Device") { sheet = .addDevice }
+            Button("Add a Device…") { sheet = .addDevice }
                 .disabled(sync.phase != .on)
         }
     }
 
-    private var songsSection: some View {
-        @Bindable var sync = sync
-        return Section {
-            Toggle("Keep All Songs on This Device", isOn: $sync.keepsAllSongs)
-            if !sync.keepsAllSongs {
-                Button("Remove Downloaded Songs") {
-                    isRemovingDownloads = true
-                    Task {
-                        await sync.removeDownloads(of: library.tracks)
-                        isRemovingDownloads = false
-                    }
-                }
-                .disabled(isRemovingDownloads)
-            }
-        } footer: {
-            Text(sync.keepsAllSongs
-                 ? "New songs are downloaded while the app is open."
-                 : "Songs are downloaded when you play them. Removing downloads keeps songs that aren't safe in the sync folder yet.")
-        }
+    private static func lastSeen(_ device: SyncDevice) -> String {
+        if device.isThisDevice { return "This device" }
+        return device.lastSynced.map { "Synced \($0.formatted(.relative(presentation: .named)))" } ?? "Hasn't synced yet"
     }
-
-    private var recoverySection: some View {
-        Section {
-            Button("Change Recovery Code") { sheet = .changeCode }
-                .disabled(sync.phase != .on)
-        } footer: {
-            Text("The recovery code opens your library when you've lost all your devices. Nobody can reset it for you.")
-        }
-    }
-
-    // MARK: - Warnings
 
     private var warningsSection: some View {
         Section("Needs Attention") {
@@ -203,6 +156,33 @@ struct SyncView: View {
                     run { try await sync.remove(id) }
                 }, onRecover: { sheet = .recover }, run: run)
             }
+        }
+    }
+}
+
+/// The sync folder, with a button to choose it.
+struct SyncFolderRow: View {
+    @Environment(SyncStore.self) private var sync
+    @State private var isPicking = false
+
+    private var path: String {
+        guard let folder = sync.folder else { return "Not chosen yet" }
+        #if os(macOS)
+        return (folder.path as NSString).abbreviatingWithTildeInPath
+        #else
+        return folder.lastPathComponent
+        #endif
+    }
+
+    var body: some View {
+        ActionRow("Sync folder", path, button: sync.folder == nil ? "Choose Sync Folder" : "Change Sync Folder", asksMore: true) {
+            isPicking = true
+        }
+        // The library stays in the folder it was started in. It can only be
+        // picked again when it got lost.
+        .disabled(sync.folder != nil && (sync.phase == .on || sync.phase == .catchingUp) && sync.problem == nil)
+        .folderPicker(isPresented: $isPicking, message: "Choose the same folder on all your devices.", button: "Use This Folder") {
+            sync.pickFolder($0)
         }
     }
 }
@@ -225,7 +205,7 @@ private struct WarningRow: View {
                 case .recoveryCodeChanged:
                     Button("OK") { sync.dismissRecoveryCodeWarning() }
                 case .disputed:
-                    Button("Use Recovery Code") { onRecover() }
+                    Button("Use Recovery Code…") { onRecover() }
                     Button("Settled Here") { run { try await sync.giveUpOtherSides() } }
                 case .held(let device):
                     Button("Remove It", role: .destructive) { onRemove(device) }
@@ -240,20 +220,6 @@ private struct WarningRow: View {
         }
         .task(id: warning.device) {
             if let device = warning.device { deviceName = await sync.name(of: device) }
-        }
-    }
-}
-
-extension View {
-    /// Shows an error until the person dismisses it.
-    func errorAlert(_ message: Binding<String?>) -> some View {
-        alert("Something Went Wrong", isPresented: Binding(
-            get: { message.wrappedValue != nil },
-            set: { if !$0 { message.wrappedValue = nil } }
-        )) {
-            Button("OK") {}
-        } message: {
-            Text(message.wrappedValue ?? "")
         }
     }
 }

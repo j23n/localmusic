@@ -21,6 +21,9 @@ final class LocalMusicUITests: XCTestCase {
             "UITEST_STARTS_OVER": "1", "UITEST_MUSIC_FOLDER": music.path, "UITEST_SYNC_FOLDER": shared.path
         ]
         app.launch()
+        let alert = app.alerts["Import Finished"].firstMatch
+        waitFor(alert)
+        alert.buttons["OK"].firstMatch.tap()
         waitFor(button("First Song"))
         waitFor(button("Second Song"))
         keepScreenshot("1 Library")
@@ -80,12 +83,12 @@ final class LocalMusicUITests: XCTestCase {
         keepScreenshot("3 Recovery Code")
         // The middle of the row isn't part of the switch.
         isSaved.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        let start = app.buttons["startSync"].firstMatch
+        let start = app.buttons["goOn"].firstMatch
         scroll(to: start)
         XCTAssertTrue(start.isEnabled)
         start.tap()
         waitFor(app.buttons["Sync Now"].firstMatch)
-        waitFor(app.staticTexts["Last Synced"].firstMatch)
+        waitFor(app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Last synced'")).firstMatch)
     }
 
     /// Waits until the sync folder holds that many bytes, and returns its files.
@@ -102,7 +105,7 @@ final class LocalMusicUITests: XCTestCase {
                 found += values.fileSize ?? 0
             }
             if found >= size { return files }
-            _ = app.staticTexts["Files to Upload"].waitForNonExistence(timeout: 1)
+            _ = app.staticTexts["Files to upload"].waitForNonExistence(timeout: 1)
         } while Date() < end
         XCTFail("The sync folder holds \(found) bytes in \(files.count) files, not \(size)")
         return files

@@ -45,16 +45,17 @@ struct PlaylistDetailView: View {
         }
         .navigationTitle(playlist.name)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     showAddTracks = true
                 } label: {
                     Label("Add Tracks", systemImage: "plus")
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                EditButton()
-            }
+            #if os(iOS)
+            // On a Mac, the rows can always be moved.
+            ToolbarItem(placement: .primaryAction) { EditButton() }
+            #endif
         }
         .sheet(isPresented: $showAddTracks) {
             AddTracksSheet(id: id)
@@ -107,16 +108,21 @@ struct PlaylistDetailView: View {
             Section {
                 ForEach(items) { item in
                     switch item {
-                    case .resolved(_, let track, let queueIndex):
+                    case .resolved(let entry, let track, let queueIndex):
                         PlaylistTrackRowButton(
                             track: track,
                             resolvedQueue: resolved,
                             startIndex: queueIndex
-                        )
+                        ) { library.removeEntries([entry], from: id) }
                         .listRowSeparator(.hidden)
                         .listRowInsets(.vertical, 0)
                     case .missing:
                         MissingTrackRow()
+                            .contextMenu {
+                                Button("Remove from Playlist", systemImage: "minus.circle") {
+                                    library.removeEntries([item.id], from: id)
+                                }
+                            }
                             .listRowSeparator(.hidden)
                             .listRowInsets(.vertical, 0)
                     }
@@ -147,9 +153,7 @@ struct PlaylistDetailView: View {
                 }
             }
         }
-        .listStyle(.plain)
-        .listSectionSpacing(.compact)
-        .environment(\.defaultMinListRowHeight, 0)
+        .denseList()
         .contentMargins(.bottom, 80, for: .scrollContent)
     }
 
@@ -215,18 +219,21 @@ private struct PlaylistTrackRowButton: View {
     let track: Track
     let resolvedQueue: [Track]
     let startIndex: Int
+    let onRemove: () -> Void
     @Environment(AudioPlayerManager.self) private var player
 
     var body: some View {
-        Button {
-            player.play(track: track, queue: resolvedQueue, startIndex: startIndex)
-        } label: {
+        Button(action: play) {
             TrackRow(track: track,
                      isCurrent: player.currentTrack?.id == track.id,
                      isActivelyPlaying: player.isPlaying
                          && player.currentTrack?.id == track.id)
         }
+        .rowButton()
+        .contextMenu { SongMenu(tracks: [track], onRemove: onRemove, onPlay: play) }
     }
+
+    private func play() { player.play(track: track, queue: resolvedQueue, startIndex: startIndex) }
 }
 
 // MARK: - Missing Track Row
@@ -291,12 +298,13 @@ struct AddTracksSheet: View {
                             TrackRow(track: track)
                         }
                     }
+                    .rowButton()
+                    .accessibilityAddTraits(included ? .isSelected : [])
                     .listRowSeparator(.hidden)
                     .listRowInsets(.vertical, 4)
                 }
             }
-            .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, 0)
+            .denseList()
             .searchable(text: $searchDraft, prompt: "Search library")
             .onChange(of: searchDraft) { _, newValue in
                 debounceTask?.cancel()
@@ -307,7 +315,7 @@ struct AddTracksSheet: View {
                 }
             }
             .navigationTitle("Add Tracks")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
@@ -325,6 +333,7 @@ struct AddTracksSheet: View {
                 commitIfNeeded()
             }
         }
+        .listSheetSize()
     }
 
     private func toggle(_ track: Track) {

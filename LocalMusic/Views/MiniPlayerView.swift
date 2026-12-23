@@ -68,6 +68,7 @@ struct MiniPlayerView: View {
                 }
                 .accessibilityLabel("Next")
             }
+            .buttonStyle(.borderless)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
         }
@@ -86,8 +87,8 @@ struct MiniPlayerView: View {
         .background {
             LinearGradient(
                 stops: [
-                    .init(color: Color(.systemBackground).opacity(0), location: 0),
-                    .init(color: Color(.systemBackground), location: 0.35)
+                    .init(color: Color.page.opacity(0), location: 0),
+                    .init(color: Color.page, location: 0.35)
                 ],
                 startPoint: .top, endPoint: .bottom
             )

@@ -6,8 +6,8 @@ import UIKit
 @testable import LocalMusic
 
 /// Shows the screens of the app for iPhone and iPad with a small library, and
-/// keeps pictures of them with the test results. `LocalMusicMacTests/WindowTests.swift` does the
-/// same for the Mac app.
+/// keeps pictures of them with the test results. `WindowTests` does the same
+/// on a Mac.
 @MainActor
 @Suite(.serialized)
 struct ScreenTests {
@@ -80,12 +80,14 @@ struct ScreenTests {
     /// turns the device.
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    /// The app's window. An iPhone shows the page's tab, and an iPad the Mac
-    /// app's window.
-    private func window(_ sample: SampleLibrary, _ page: AppModel.Page = .library, tab: MainTabs.Page = .library) -> some View {
+    private func app(_ sample: SampleLibrary, _ page: AppModel.Page = .library) -> AppModel {
         let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
         app.page = page
-        return AppWindow(app: app, tab: tab) { _ in }
+        return app
+    }
+
+    private func window(_ sample: SampleLibrary, _ page: AppModel.Page = .library) -> some View {
+        AppWindow(app: app(sample, page)) { _ in }
     }
 
     @Test func library() async throws {
@@ -104,17 +106,17 @@ struct ScreenTests {
 
     @Test func nowPlaying() async throws {
         let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)
-        try await show(window(sample, .nowPlaying, tab: .nowPlaying), sample, "now-playing-empty")
+        try await show(window(sample, .nowPlaying), sample, "now-playing-empty")
         sample.showSong(4, at: 32)
         // The setting outlives the player.
         let wasShuffling = sample.player.shuffleEnabled
         defer { sample.player.shuffleEnabled = wasShuffling }
         sample.player.shuffleEnabled = true
-        try await show(window(sample, .nowPlaying, tab: .nowPlaying), sample, "now-playing")
-        try await show(window(sample, .nowPlaying, tab: .nowPlaying), sample, "now-playing-dark", isDark: true)
+        try await show(window(sample, .nowPlaying), sample, "now-playing")
+        try await show(window(sample, .nowPlaying), sample, "now-playing-dark", isDark: true)
         if isPad {
             try await show(window(sample, .nowPlaying), sample, "now-playing-wide", isWide: true)
-            try await show(window(sample, tab: .nowPlaying), sample, "now-playing-narrow", isNarrow: true)
+            try await show(window(sample, .nowPlaying), sample, "now-playing-narrow", isNarrow: true)
         }
     }
 
@@ -126,8 +128,8 @@ struct ScreenTests {
             try await show(window(sample, .playlist(playlist.id)), sample, "playlist")
             try await show(window(sample, .playlist(playlist.id)), sample, "playlist-wide", isWide: true)
         } else {
-            try await show(window(sample, tab: .playlists), sample, "playlists")
-            try await show(NavigationStack { PlaylistDetailView(id: playlist.id) }, sample, "playlist")
+            try await show(window(sample, .playlists), sample, "playlists")
+            try await show(window(sample, .playlist(playlist.id)), sample, "playlist")
         }
         let sheet = Color.clear.sheet(isPresented: .constant(true)) { AddTracksSheet(id: playlist.id) }
         try await show(sheet, sample, "add-tracks")
@@ -144,14 +146,14 @@ struct ScreenTests {
     @Test func settings() async throws {
         let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)
         let engine = try #require(sample.sync.engine)
-        try await show(SettingsView(), sample, "settings")
+        try await show(SettingsView().environment(app(sample)), sample, "settings")
         try await show(NavigationStack { SyncView() }, sample, "sync-off")
-        try await show(NavigationStack { StartSyncView(engine: engine) }, sample, "sync-start")
-        try await show(NavigationStack { JoinSyncView(engine: engine, hasLibrary: true) }, sample, "sync-join")
+        try await show(StartSyncView(engine: engine), sample, "sync-start")
+        try await show(JoinSyncView(engine: engine, hasLibrary: true), sample, "sync-join")
         try await engine.start(savedCode: RecoveryCode())
         await sample.sync.refresh()
         try await show(NavigationStack { SyncView() }, sample, "sync-on")
-        try await show(NavigationStack { AddDeviceView(engine: engine) }, sample, "sync-add-device")
+        try await show(AddDeviceView(engine: engine), sample, "sync-add-device")
     }
 }
 #endif

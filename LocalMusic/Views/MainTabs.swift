@@ -1,18 +1,31 @@
 import SwiftUI
 
-/// The three tabs, with the mini player above the tab bar.
+/// The three tabs, with the mini player at the bottom, for a narrow window.
 struct MainTabs: View {
-    enum Page { case library, nowPlaying, playlists }
+    private enum Page { case library, nowPlaying, playlists }
 
-    @Binding var page: Page
-    /// Tries to open the library again, or with `true` deletes this device's
-    /// copy first.
-    let onRetry: (_ startingOver: Bool) async -> Void
+    @Environment(AppModel.self) private var app
+
+    private var page: Binding<Page> {
+        Binding {
+            switch app.page ?? .library {
+            case .library: .library
+            case .nowPlaying: .nowPlaying
+            case .playlists, .playlist: .playlists
+            }
+        } set: { page in
+            switch page {
+            case .library: app.page = .library
+            case .nowPlaying: app.page = .nowPlaying
+            case .playlists: app.page = app.openPlaylist.map { AppModel.Page.playlist($0) } ?? .playlists
+            }
+        }
+    }
 
     var body: some View {
-        TabView(selection: $page) {
-            LibraryView(onRetry: onRetry)
-                .miniPlayer { page = .nowPlaying }
+        TabView(selection: page) {
+            LibraryView()
+                .miniPlayer()
                 .tabItem {
                     Label("Library", systemImage: "music.note.list")
                 }
@@ -25,7 +38,7 @@ struct MainTabs: View {
                 .tag(Page.nowPlaying)
 
             PlaylistsView()
-                .miniPlayer { page = .nowPlaying }
+                .miniPlayer()
                 .tabItem {
                     Label("Playlists", systemImage: "rectangle.stack.fill")
                 }
@@ -37,20 +50,18 @@ struct MainTabs: View {
 // MARK: - Mini Player Modifier
 
 private struct MiniPlayerModifier: ViewModifier {
+    @Environment(AppModel.self) private var app
     @Environment(AudioPlayerManager.self) private var player
-    let onTap: () -> Void
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom) {
             if player.currentTrack != nil {
-                MiniPlayerView(onTap: onTap)
+                MiniPlayerView { app.page = .nowPlaying }
             }
         }
     }
 }
 
 private extension View {
-    func miniPlayer(onTap: @escaping () -> Void) -> some View {
-        modifier(MiniPlayerModifier(onTap: onTap))
-    }
+    func miniPlayer() -> some View { modifier(MiniPlayerModifier()) }
 }

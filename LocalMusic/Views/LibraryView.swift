@@ -1,64 +1,24 @@
 import SwiftUI
 
+/// The songs in a narrow window.
 struct LibraryView: View {
     // Intentionally does NOT observe `AudioPlayerManager`: that would force
     // a body re-render on every 0.5 s playback tick. Per-row playback state
     // is read inside `TrackRowButton`, where the cost is bounded.
     @Environment(LibraryStore.self) private var library
     @Environment(SyncStore.self) private var sync
-    /// Tries to open the library again, or with `true` deletes this device's
-    /// copy first.
-    let onRetry: (_ startingOver: Bool) async -> Void
-    @State private var showSettings = false
-    @State private var showSync = false
-    @State private var showFolderPicker = false
-    @State private var searchDraft = ""
 
     var body: some View {
+        @Bindable var library = library
         NavigationStack {
-            Group {
-                switch library.status {
-                case .opening:
-                    ProgressView()
-                case .failed(let message, let isUnreadable):
-                    LibraryFailedView(message: message, isUnreadable: isUnreadable, onRetry: onRetry)
-                case .ready:
-                    if !library.tracks.isEmpty {
-                        trackListView
-                            .searchable(text: $searchDraft, prompt: "Search by title, artist, or album")
-                            .onChange(of: searchDraft) { _, newValue in
-                                library.searchText = newValue
-                            }
-                            .refreshable {
-                                await sync.sync()
-                            }
-                    } else if library.isImporting {
-                        importingView
-                    } else if sync.phase == .catchingUp {
-                        catchingUpView
-                    } else {
-                        onboardingView
-                    }
+            trackListView
+                .searchable(text: $library.searchText, prompt: "Search by title, artist, or album")
+                .refreshable { await sync.sync() }
+                .navigationTitle("Library")
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) { sortMenu }
+                    ToolbarItem(placement: .primaryAction) { SettingsButton() }
                 }
-            }
-            // Nothing to search or sort yet, and "Welcome" is the title.
-            .navigationTitle(library.tracks.isEmpty ? "" : "Library")
-            .toolbar {
-                if !library.tracks.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        sortMenu
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    SettingsButton { showSettings = true }
-                }
-            }
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
-            }
-        }
-        .sheet(isPresented: $showSync) {
-            SyncSheet()
         }
     }
 
@@ -78,89 +38,6 @@ struct LibraryView: View {
             Image(systemName: "arrow.up.arrow.down")
         }
         .accessibilityLabel("Sort")
-    }
-
-    private var onboardingView: some View {
-        VStack(spacing: 24) {
-            Spacer()
-
-            Image(systemName: "music.note.house")
-                .font(.system(size: 64))
-                .foregroundStyle(.secondary)
-
-            Text("Welcome to LocalMusic")
-                .font(.title2.bold())
-
-            Text("Import a folder with your audio files, or get the library from another of your devices.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 440)
-                .padding(.horizontal, 32)
-
-            VStack(spacing: 12) {
-                if let folder = library.musicFolder {
-                    Button {
-                        Task { await library.importAgain() }
-                    } label: {
-                        Label("Import “\(folder.lastPathComponent)”", systemImage: "square.and.arrow.down")
-                            .font(.headline)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    Button("Choose Another Folder") { showFolderPicker = true }
-                        .buttonStyle(.bordered)
-                } else {
-                    Button {
-                        showFolderPicker = true
-                    } label: {
-                        Label("Choose Folder", systemImage: "folder")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-
-                Button("Sync with Another Device") { showSync = true }
-                    .buttonStyle(.bordered)
-            }
-            .controlSize(.large)
-            .frame(maxWidth: 360)
-            .padding(.horizontal, 48)
-
-            if let summary = library.importSummary {
-                Text(ImportText.summary(summary))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-        }
-        .sheet(isPresented: $showFolderPicker) {
-            DocumentPicker { library.importSongs(from: $0) }
-        }
-    }
-
-    private var importingView: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-            Text(ImportText.progress(library.importProgress))
-                .monospacedDigit()
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var catchingUpView: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-            Text("Getting your library…")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -221,9 +98,7 @@ struct LibraryView: View {
                 }
             }
         }
-        .listStyle(.plain)
-        .listSectionSpacing(.compact)
-        .environment(\.defaultMinListRowHeight, 0)
+        .denseList()
         .contentMargins(.bottom, 80, for: .scrollContent)
     }
 }
@@ -237,63 +112,21 @@ private struct TrackRowButton: View {
     let track: Track
     @Environment(LibraryStore.self) private var library
     @Environment(AudioPlayerManager.self) private var player
-    @Environment(SyncStore.self) private var sync
-    @State private var isConfirmingDelete = false
+    @Environment(AppModel.self) private var app
 
     var body: some View {
-        Button {
-            let queue = library.displayTracks
-            if let idx = queue.firstIndex(where: { $0.id == track.id }) {
-                player.play(track: track, queue: queue, startIndex: idx)
-            }
-        } label: {
+        Button(action: play) {
             TrackRow(track: track,
                      isCurrent: player.currentTrack?.id == track.id,
                      isActivelyPlaying: player.isPlaying && player.currentTrack?.id == track.id)
         }
-        .contextMenu {
-            if !library.playlists.isEmpty {
-                Menu("Add to Playlist") {
-                    ForEach(library.playlists) { playlist in
-                        Button(playlist.name) {
-                            library.add([track.id], to: playlist.id)
-                        }
-                    }
-                }
-            }
-            if library.isOnDevice(track) {
-                Button {
-                    Task { await library.share(track) }
-                } label: {
-                    Label("Share Song", systemImage: "square.and.arrow.up")
-                }
-                if sync.phase == .on, !sync.keepsAllSongs {
-                    Button {
-                        Task { await removeDownload() }
-                    } label: {
-                        Label("Remove Download", systemImage: "xmark.circle")
-                    }
-                }
-            }
-            Button(role: .destructive) {
-                isConfirmingDelete = true
-            } label: {
-                Label("Delete Song", systemImage: "trash")
-            }
-        }
-        .confirmationDialog("Delete “\(track.title)”?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete Song", role: .destructive) { library.deleteSongs([track.id]) }
-        } message: {
-            Text(sync.phase == .off
-                 ? "It's also removed from your playlists. The file you imported stays where it is."
-                 : "It's deleted on all your devices and removed from your playlists. The file you imported stays where it is.")
-        }
+        .rowButton()
+        .contextMenu { SongMenu(tracks: [track], onPlay: play) }
     }
 
-    private func removeDownload() async {
-        if await sync.removeDownloads(of: [track]) == 0 {
-            library.errorMessage = "This song can't be removed from this device until it's safe in the sync folder and another device knows about it."
-        }
+    private func play() {
+        let queue = library.displayTracks
+        if let index = queue.firstIndex(where: { $0.id == track.id }) { app.play(index, of: queue) }
     }
 }
 
@@ -363,7 +196,7 @@ struct TrackRow: View {
                 Image(systemName: "icloud.and.arrow.down")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
-                    .accessibilityLabel("Not on this device")
+                    .accessibilityLabel("Not on \(Device.this)")
             }
 
             Text(SongTime.text(track.duration))
@@ -374,33 +207,6 @@ struct TrackRow: View {
                 .frame(minWidth: widthClass == .regular ? 56 : nil, alignment: .trailing)
         }
         .padding(.vertical, 2)
-    }
-}
-
-// MARK: - Library that doesn't open
-
-private struct LibraryFailedView: View {
-    let message: String
-    let isUnreadable: Bool
-    let onRetry: (_ startingOver: Bool) async -> Void
-    @State private var isConfirming = false
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("Library Can't Be Opened", systemImage: "lock.trianglebadge.exclamationmark")
-        } description: {
-            Text(message)
-        } actions: {
-            Button("Try Again") { Task { await onRetry(false) } }
-                .buttonStyle(.borderedProminent)
-            if isUnreadable {
-                Button("Start Over", role: .destructive) { isConfirming = true }
-            }
-        }
-        .confirmationDialog("Delete this device's copy?", isPresented: $isConfirming, titleVisibility: .visible) {
-            Button("Delete and Start Over", role: .destructive) { Task { await onRetry(true) } }
-        } message: {
-            Text("Songs and changes that hadn't synced are lost. Then import your folder again, or add this device to your synced library.")
-        }
+        .contentShape(.rect)
     }
 }

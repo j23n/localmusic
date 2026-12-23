@@ -1,7 +1,7 @@
 import SwiftUI
 import SyncKit
 
-// The sheets for `SyncSetup.swift`. Each has its own navigation bar.
+// The sheets for `SyncSetup.swift`.
 
 // MARK: - Turning sync on
 
@@ -13,19 +13,29 @@ struct StartSyncView: View {
     init(engine: SyncEngine) { _setup = State(initialValue: StartSetup(engine: engine)) }
 
     var body: some View {
-        Form {
+        SetupForm(
+            title: "Turn On Sync", isWorking: setup.isWorking,
+            action: SetupAction(title: "Turn On Sync", isEnabled: setup.canStart && sync.folder != nil) { Task { await setup.start() } },
+            onCancel: { dismiss() }
+        ) {
+            FolderSection()
             RecoveryCodeSection(code: setup.code, isSaved: $setup.isSaved)
-            Section {
-                WorkButton("Turn On Sync", isWorking: setup.isWorking) { Task { await setup.start() } }
-                    .disabled(!setup.canStart)
-                    .accessibilityIdentifier("startSync")
-            }
         }
-        .sheetTitle("Turn On Sync", isWorking: setup.isWorking) { dismiss() }
         .errorAlert($setup.error)
         .onChange(of: setup.isDone) {
             dismiss()
             Task { try? await sync.afterChangingVault() }
+        }
+    }
+}
+
+/// The folder to sync with.
+private struct FolderSection: View {
+    var body: some View {
+        Section {
+            SyncFolderRow()
+        } footer: {
+            Text("Choose the same folder on all your devices. Only they can read what LocalMusic puts there.")
         }
     }
 }
@@ -38,10 +48,11 @@ private struct RecoveryCodeSection: View {
     var body: some View {
         Section {
             CodeText(code.groups)
-            ShareLink("Save Code", item: "LocalMusic recovery code: \(code.text)")
+            Button("Copy Code") { Clipboard.copy(code.text) }
+            ShareLink("Save Code…", item: "LocalMusic recovery code: \(code.text)")
             Toggle("I've saved this code", isOn: $isSaved)
         } header: {
-            Text("Recovery code")
+            Text("New recovery code")
         } footer: {
             Text("Keep it in a password manager or on paper. If you lose all your devices, only this code opens your library. Anyone who has it and your sync folder can read everything.")
         }
@@ -59,30 +70,33 @@ struct JoinSyncView: View {
         _setup = State(initialValue: JoinSetup(engine: engine, hasLibrary: hasLibrary))
     }
 
+    private var action: SetupAction? {
+        switch setup.step {
+        case .enterCode: SetupAction(title: "Continue", isEnabled: setup.canContinue && sync.folder != nil) { setup.begin() }
+        case .confirm: SetupAction(title: "The Numbers Match") { Task { await setup.confirm() } }
+        case .looking, .waitingForApproval, .joined: nil
+        }
+    }
+
     var body: some View {
-        Form {
+        SetupForm(title: "Join Your Other Devices", isWorking: setup.step == .joined, action: action, onCancel: cancel) {
             switch setup.step {
             case .enterCode:
+                FolderSection()
                 Section {
-                    CodeField("Code", text: $setup.text)
+                    CodeField("Code from your other device", groups: 5, text: $setup.text)
                 } footer: {
-                    Text("On a device that already syncs, open Settings › Sync › Add a Device, and enter the code it shows. Both need the same sync folder.")
+                    Text("On a device that already syncs, open Settings › Sync, choose Add a Device, and type the code it shows.")
                 }
                 if setup.hasLibrary { KeepLibrarySection(keepsLibrary: $setup.keepsLibrary) }
-                Section {
-                    Button("Continue") { setup.begin() }
-                        .disabled(!setup.canContinue)
-                }
             case .looking, .joined:
                 WaitingSection("Looking for the other device…", "Keep the code open on it. This can take a minute when the sync folder is slow.")
             case .confirm(let number):
-                ConfirmationSection(number: number, question: "Does the other device show the same number?",
-                                    onMatch: { Task { await setup.confirm() } }, onMismatch: cancel)
+                ConfirmationSection(number: number, question: "Does the other device show the same number?")
             case .waitingForApproval:
                 WaitingSection("Waiting for the other device…", "Confirm the number there, too.")
             }
         }
-        .sheetTitle("Add This Device", isWorking: setup.step == .joined, onCancel: cancel)
         .errorAlert($setup.error)
         .onChange(of: setup.step) { _, step in
             guard step == .joined else { return }
@@ -103,11 +117,11 @@ private struct KeepLibrarySection: View {
 
     var body: some View {
         Section {
-            Toggle("Add This Device's Library", isOn: $keepsLibrary)
+            Toggle("Add the library on \(Device.this)", isOn: $keepsLibrary)
         } footer: {
             Text(keepsLibrary
-                 ? "The songs and playlists on this device go into the synced library."
-                 : "The songs and playlists on this device are deleted. The files you imported stay where they are.")
+                 ? "Its songs and playlists go into the synced library."
+                 : "Its songs and playlists are deleted. The files you imported stay where they are.")
         }
     }
 }
@@ -121,27 +135,27 @@ struct AddDeviceView: View {
 
     init(engine: SyncEngine) { _setup = State(initialValue: OfferSetup(engine: engine)) }
 
+    private var action: SetupAction? {
+        setup.request == nil ? nil : SetupAction(title: "The Numbers Match") { Task { await setup.approve() } }
+    }
+
     var body: some View {
-        Form {
+        SetupForm(title: "Add a Device", isWorking: setup.isWorking, action: action, onCancel: cancel) {
             if let request = setup.request {
                 ConfirmationSection(
-                    number: request.confirmation,
-                    question: "“\(request.name)” wants to join. Does it show the same number?",
-                    onMatch: { Task { await setup.approve() } }, onMismatch: cancel
+                    number: request.confirmation, question: "“\(request.name)” wants to join. Does it show the same number?"
                 )
-                .disabled(setup.isWorking)
             } else {
                 Section {
                     CodeText(setup.code.groups)
                 } header: {
                     Text("Code for the new device")
                 } footer: {
-                    Text("On the new device, choose the same sync folder in Settings › Sync, then “Add This Device to a Synced Library”. The code works for 10 minutes, for one device.")
+                    Text("On the new device, choose Join Your Other Devices, pick the same sync folder, and type this code. It works for 10 minutes, for one device.")
                 }
                 WaitingSection("Waiting for the new device…", nil)
             }
         }
-        .sheetTitle("Add a Device", isWorking: setup.isWorking, onCancel: cancel)
         .errorAlert($setup.error)
         .onAppear { setup.begin() }
         .onChange(of: setup.isDone) {
@@ -156,7 +170,7 @@ struct AddDeviceView: View {
     }
 }
 
-// MARK: - Recovering
+// MARK: - The recovery code
 
 struct RecoverSyncView: View {
     @Environment(SyncStore.self) private var sync
@@ -167,31 +181,29 @@ struct RecoverSyncView: View {
         _setup = State(initialValue: RecoverSetup(engine: engine, hasLibrary: hasLibrary))
     }
 
-    var body: some View {
-        Form {
-            Section {
-                CodeField("Recovery code", text: $setup.text)
-                    .disabled(!setup.sides.isEmpty || setup.isWorking)
-            } footer: {
-                Text("The code you saved when you turned on sync.")
-            }
+    private var action: SetupAction {
+        if setup.sides.isEmpty {
+            SetupAction(title: "Continue", isEnabled: setup.canLook && sync.folder != nil) { Task { await setup.look() } }
+        } else {
+            SetupAction(title: "Recover Library", isEnabled: setup.chosenSide != nil) { Task { await setup.recover() } }
+        }
+    }
 
+    var body: some View {
+        SetupForm(title: "Recover Your Library", isWorking: setup.isWorking, action: action, onCancel: { dismiss() }) {
             if setup.sides.isEmpty {
+                FolderSection()
                 Section {
-                    WorkButton("Continue", isWorking: setup.isWorking) { Task { await setup.look() } }
-                        .disabled(!setup.canLook)
+                    CodeField("Recovery code", groups: 8, text: $setup.text).disabled(setup.isWorking)
+                } footer: {
+                    Text("The code you saved when you turned on sync.")
                 }
             } else {
                 if setup.sides.count > 1 { sidesSection }
                 if setup.chosenSide != nil { devicesSection }
                 if setup.hasLibrary { KeepLibrarySection(keepsLibrary: $setup.keepsLibrary) }
-                Section {
-                    WorkButton("Recover Library", isWorking: setup.isWorking) { Task { await setup.recover() } }
-                        .disabled(setup.chosenSide == nil || setup.isWorking)
-                }
             }
         }
-        .sheetTitle("Recover Library", isWorking: setup.isWorking) { dismiss() }
         .errorAlert($setup.error)
         .confirmationDialog("Some changes are missing", isPresented: $setup.isIncomplete, titleVisibility: .visible) {
             Button("Recover Without Them", role: .destructive) { Task { await setup.recover(acceptingLosses: true) } }
@@ -256,19 +268,18 @@ struct ChangeRecoveryCodeView: View {
     init(engine: SyncEngine) { _setup = State(initialValue: ChangeCodeSetup(engine: engine)) }
 
     var body: some View {
-        Form {
-            Section("Current code") {
-                CodeField("Current recovery code", text: $setup.text)
-            }
-            RecoveryCodeSection(code: setup.newCode, isSaved: $setup.isSaved)
+        SetupForm(
+            title: "Change Recovery Code", isWorking: setup.isWorking,
+            action: SetupAction(title: "Change Code", isEnabled: setup.canChange) { Task { await setup.change() } },
+            onCancel: { dismiss() }
+        ) {
             Section {
-                WorkButton("Change Code", isWorking: setup.isWorking) { Task { await setup.change() } }
-                    .disabled(!setup.canChange)
+                CodeField("Current recovery code", groups: 8, text: $setup.text)
             } footer: {
                 Text("Keep the old code until this is done.")
             }
+            RecoveryCodeSection(code: setup.newCode, isSaved: $setup.isSaved)
         }
-        .sheetTitle("Change Recovery Code", isWorking: setup.isWorking) { dismiss() }
         .errorAlert($setup.error)
         .onChange(of: setup.isDone) {
             dismiss()
@@ -311,26 +322,30 @@ private struct CodeText: View {
 
 private struct CodeField: View {
     let title: String
+    /// How many groups of four characters the code has.
+    let groups: Int
     @Binding var text: String
 
-    init(_ title: String, text: Binding<String>) {
+    init(_ title: String, groups: Int, text: Binding<String>) {
         self.title = title
+        self.groups = groups
         _text = text
     }
 
     var body: some View {
-        TextField(title, text: $text, axis: .vertical)
-            .font(.body.monospaced())
-            .textInputAutocapitalization(.characters)
-            .autocorrectionDisabled()
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+            TextField(title, text: $text, prompt: Text(Array(repeating: "XXXX", count: groups).joined(separator: " ")), axis: .vertical)
+                .labelsHidden()
+                .codeInput()
+        }
     }
 }
 
+/// The number that both devices show.
 private struct ConfirmationSection: View {
     let number: String
     let question: String
-    let onMatch: () -> Void
-    let onMismatch: () -> Void
 
     var body: some View {
         Section {
@@ -338,12 +353,10 @@ private struct ConfirmationSection: View {
                 .font(.largeTitle.monospacedDigit().bold())
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-            Button("The Numbers Match") { onMatch() }
-            Button("They're Different", role: .destructive) { onMismatch() }
         } header: {
             Text(question)
         } footer: {
-            Text("If they're different, someone else may be trying to get into your library.")
+            Text("If they're different, choose Cancel. Someone else may be trying to get into your library.")
         }
     }
 }
@@ -360,45 +373,11 @@ private struct WaitingSection: View {
     var body: some View {
         Section {
             HStack(spacing: 12) {
-                ProgressView()
+                ProgressView().controlSize(.small)
                 Text(title)
             }
         } footer: {
             if let detail { Text(detail) }
         }
-    }
-}
-
-private struct WorkButton: View {
-    let title: String
-    let isWorking: Bool
-    let action: () -> Void
-
-    init(_ title: String, isWorking: Bool, action: @escaping () -> Void) {
-        self.title = title
-        self.isWorking = isWorking
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            HStack {
-                Text(title)
-                Spacer()
-                if isWorking { ProgressView() }
-            }
-        }
-    }
-}
-
-private extension View {
-    func sheetTitle(_ title: String, isWorking: Bool, onCancel: @escaping () -> Void) -> some View {
-        navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: onCancel).disabled(isWorking)
-                }
-            }
     }
 }

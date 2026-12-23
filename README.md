@@ -10,7 +10,7 @@ A music player for your own audio files on iPhone, iPad and Mac. Import a folder
 - **Sync** — songs, playlists and artwork on all your devices, through a folder you choose, such as one in iCloud Drive or one that [Syncthing](https://syncthing.net/) keeps in step
 - **Private** — everything is encrypted on the device and in the sync folder; only your devices can read it
 - **Space** — keep every song on the device, or download songs when you play them
-- **A way out** — on the Mac, export the whole library as ordinary audio files and `.m3u8` playlists
+- **A way out** — export the whole library, or some songs, as ordinary audio files and `.m3u8` playlists
 - **Rich metadata** — reads title, artist, album, artwork, and duration from file tags
 - **Lyrics** — displays embedded unsynced and synced (SYLT) lyrics with auto-scrolling
 - **Playlists** — imports `.m3u` / `.m3u8` / `.pls` files; edits made on two devices at once merge
@@ -38,21 +38,19 @@ xcodegen
 open LocalMusic.xcodeproj
 ```
 
-Then build and run. The `LocalMusic` scheme is the app for iPhone and iPad, and `LocalMusicMac` the one for the Mac.
+Then pick a Mac, an iPhone or an iPad next to the `LocalMusic` scheme, and run.
 
 ## Setup
 
-On a Mac, the first window and **Settings › Sync** have the same steps, with **Join** for adding this Mac.
-
-1. Tap **Choose Folder** and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. Its library isn't part of the device's backups, so keep the originals until sync is on.
-2. In **Settings › Sync**, choose a sync folder, tap **Turn On Sync** and save the recovery code.
-3. On each other device, choose the same sync folder, tap **Add This Device to a Synced Library**, and enter the code that **Add a Device** shows on the first one. Both then show a number to compare.
+1. Choose **Import a Folder** and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. Its library isn't part of the device's backups, so keep the originals until sync is on.
+2. In **Settings › Sync**, choose **Turn On Sync**, pick a sync folder and save the recovery code.
+3. On each other device, choose **Join Your Other Devices** on the first screen, pick the same sync folder, and type the code that **Add a Device** shows in the settings of the first one. Both then show a number to compare.
 
 After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.
 
 ## Architecture
 
-There are two SwiftUI apps. The one for the Mac (`LocalMusicMac/`) has a window with a sidebar, tables and a player bar. The one for iPhone and iPad (`LocalMusic/`) has the same window on an iPad, and tabs on an iPhone or in a narrow iPad window. Both use the same models and services. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
+One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides the layout: from 700 points, a sidebar, tables and a player bar (`LibraryWindow`), and below that, tabs (`MainTabs`). An iPhone always has tabs. Settings, sync and the first screen are the same everywhere. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
 
 ```mermaid
 flowchart LR
@@ -65,7 +63,8 @@ flowchart LR
 
 | File | Role |
 |---|---|
-| `LocalMusicApp`, `LocalMusicMacApp` | The apps' entry points; `AppModel` opens the library on the Mac |
+| `LocalMusicApp` | The entry point; opens the library |
+| `AppWindow`, `AppModel` | A window and its layout; what its views share |
 | `MusicVault` | What a song and a playlist look like in SyncKit; every read and edit |
 | `LibraryStore` | The library as the views show it; edits, search, sorting, import |
 | `FolderImporter`, `MetadataLoader` | Copy a folder's songs and playlists into the library; read tags, lyrics and playlist files |

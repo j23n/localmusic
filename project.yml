@@ -9,7 +9,6 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
     SWIFT_STRICT_CONCURRENCY: complete
 
 packages:
@@ -24,9 +23,11 @@ packages:
     exactVersion: 0.7.2
 
 targets:
+  # One app for Mac, iPhone and iPad.
   LocalMusic:
     type: application
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources:
       - LocalMusic
     dependencies:
@@ -39,10 +40,15 @@ targets:
         CURRENT_PROJECT_VERSION: 1
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": LocalMusic/LocalMusic.entitlements
         DEVELOPMENT_TEAM: HN22UT76EY
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
+        "LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]": "$(inherited) @executable_path/Frameworks"
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: LocalMusic/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: LocalMusic
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
@@ -53,7 +59,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
         ENABLE_PREVIEWS: YES
-    postBuildScripts: &buildNumber
+    postBuildScripts:
       - name: Set Build Number from Git
         basedOnDependencyAnalysis: false
         inputFiles:
@@ -76,7 +82,8 @@ targets:
 
   LocalMusicTests:
     type: bundle.unit-test
-    platform: iOS
+    platform: auto
+    supportedDestinations: [iOS, macOS]
     sources:
       - LocalMusicTests
     dependencies:
@@ -86,8 +93,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app.tests
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: $(TEST_HOST)
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/LocalMusic.app/LocalMusic
+        # Inside the app on iOS, and in its Contents/MacOS on a Mac.
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/LocalMusic.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LocalMusic
+        "LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]": "$(inherited) @executable_path/Frameworks @loader_path/Frameworks"
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks"
 
+  # Only for iPhone and iPad.
   LocalMusicUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -101,59 +112,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app.uitests
         GENERATE_INFOPLIST_FILE: YES
 
-  # The Mac app: its own views, with the iOS app's models and services. Both
-  # apps are called LocalMusic, so the same tests run on both.
-  LocalMusicMac:
-    type: application
-    platform: macOS
-    sources:
-      - LocalMusicMac
-      - LocalMusic/Acknowledgments.txt
-      - LocalMusic/Assets.xcassets
-      - path: LocalMusic/Components
-        excludes: [DocumentPicker.swift]
-      - LocalMusic/Logging.swift
-      - LocalMusic/Models
-      - LocalMusic/Services
-      - LocalMusic/Views/AcknowledgmentsView.swift
-      - LocalMusic/Window
-    dependencies:
-      - package: SyncKit
-      - package: Automerge
-    settings:
-      base:
-        PRODUCT_NAME: LocalMusic
-        PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: 1
-        CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: LocalMusicMac/LocalMusicMac.entitlements
-        DEVELOPMENT_TEAM: HN22UT76EY
-        ENABLE_HARDENED_RUNTIME: YES
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_FILE: LocalMusicMac/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: LocalMusic
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        ENABLE_PREVIEWS: YES
-    postBuildScripts: *buildNumber
-
-  LocalMusicMacTests:
-    type: bundle.unit-test
-    platform: macOS
-    sources:
-      - LocalMusicTests
-      - LocalMusicMacTests
-    dependencies:
-      - target: LocalMusicMac
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app.tests
-        GENERATE_INFOPLIST_FILE: YES
-        BUNDLE_LOADER: $(TEST_HOST)
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/LocalMusic.app/Contents/MacOS/LocalMusic
-
 schemes:
   LocalMusic:
     build:
@@ -165,12 +123,3 @@ schemes:
       targets:
         - LocalMusicTests
         - LocalMusicUITests
-
-  LocalMusicMac:
-    build:
-      targets:
-        LocalMusicMac: all
-        LocalMusicMacTests: [test]
-    test:
-      targets:
-        - LocalMusicMacTests
