@@ -23,6 +23,16 @@ struct HelpersTests {
         #expect(xs[safe: 0] == nil)
     }
 
+    // MARK: - SongTime
+
+    @Test func songTime_hasHoursOnlyWhenNeeded() {
+        #expect(SongTime.text(187) == "3:07")
+        #expect(SongTime.text(3765) == "1:02:45")
+        #expect(SongTime.text(0) == "0:00")
+        #expect(SongTime.text(-3) == "0:00")
+        #expect(SongTime.text(.nan) == "0:00")
+    }
+
     // MARK: - SyncedLyricsView.activeIndex
 
     @Test @MainActor func activeIndex_emptyLinesReturnsZero() {

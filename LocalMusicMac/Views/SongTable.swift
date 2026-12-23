@@ -35,7 +35,7 @@ struct TitleCell: View {
     var body: some View {
         HStack(spacing: 12) {
             Button(action: onPlay) {
-                ArtworkView(artwork: track.artwork, pointSize: 32)
+                ArtworkView(artwork: track.artwork, pointSize: 32, showsPlaceholderIcon: !isHovering && !isCurrent)
                     .frame(width: 32, height: 32)
                     .overlay { mark }
                     .clipShape(.rect(cornerRadius: 6))
@@ -102,7 +102,7 @@ struct TimeCell: View {
                     .buttonStyle(.borderless)
                     .help("Download")
             }
-            Text(MacText.time(track.duration))
+            Text(SongTime.text(track.duration))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }

@@ -4,14 +4,6 @@ import Testing
 
 struct MacTextTests {
 
-    @Test func time_hasHoursOnlyWhenNeeded() {
-        #expect(MacText.time(187) == "3:07")
-        #expect(MacText.time(3765) == "1:02:45")
-        #expect(MacText.time(0) == "0:00")
-        #expect(MacText.time(-3) == "0:00")
-        #expect(MacText.time(.nan) == "0:00")
-    }
-
     @Test func playlistSummary_namesOnlyWhatThereIs() {
         #expect(MacText.playlistSummary(tracks: 1, elsewhere: 0, missing: 0) == "1 track")
         #expect(MacText.playlistSummary(tracks: 8, elsewhere: 2, missing: 1) == "8 tracks, 2 not on this Mac, 1 missing")

@@ -22,3 +22,9 @@ struct Track: Identifiable, Hashable, Sendable {
     var artwork: BlobReference?
     var hasLyrics: Bool
 }
+
+extension Collection where Element == Track {
+    var byTitle: [Track] {
+        sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+}

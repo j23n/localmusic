@@ -222,14 +222,14 @@ struct LibraryView: View {
                         .foregroundStyle(.primary)
                 }
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                .songRowInsets(vertical: 2)
 
                 ForEach(sections, id: \.title) { section in
                     Section {
                         ForEach(section.tracks) { track in
                             TrackRowButton(track: track)
                                 .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                                .songRowInsets()
                         }
                     } header: {
                         Text(section.title)
@@ -325,6 +325,22 @@ private struct TrackRowButton: View {
     }
 }
 
+private struct SongRowInsets: ViewModifier {
+    let vertical: CGFloat
+    @Environment(\.horizontalSizeClass) private var widthClass
+
+    func body(content: Content) -> some View {
+        // Where the system puts titles and headers on an iPad and an iPhone.
+        let side: CGFloat = widthClass == .regular ? 20 : 16
+        content.listRowInsets(EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side))
+    }
+}
+
+extension View {
+    /// Lines a row up with the titles and headers of its list.
+    func songRowInsets(vertical: CGFloat = 0) -> some View { modifier(SongRowInsets(vertical: vertical)) }
+}
+
 // MARK: - Track Row
 
 struct TrackRow: View {
@@ -350,7 +366,7 @@ struct TrackRow: View {
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
-                ArtworkView(artwork: track.artwork, pointSize: 52)
+                ArtworkView(artwork: track.artwork, pointSize: 52, showsPlaceholderIcon: !isActivelyPlaying)
                     .frame(width: 52, height: 52)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
 
@@ -394,19 +410,14 @@ struct TrackRow: View {
                     .accessibilityLabel("Not on this device")
             }
 
-            Text(formatDuration(track.duration))
+            Text(SongTime.text(track.duration))
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .monospacedDigit()
+                // So that the albums line up. It fits a song of some hours.
+                .frame(minWidth: widthClass == .regular ? 56 : nil, alignment: .trailing)
         }
         .padding(.vertical, 2)
-    }
-
-    private func formatDuration(_ seconds: Double) -> String {
-        guard seconds > 0 else { return "0:00" }
-        let mins = Int(seconds) / 60
-        let secs = Int(seconds) % 60
-        return String(format: "%d:%02d", mins, secs)
     }
 }
 

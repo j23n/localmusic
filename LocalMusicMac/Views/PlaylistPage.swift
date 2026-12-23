@@ -155,7 +155,7 @@ private struct PlaylistHeader: View {
     var body: some View {
         let elsewhere = queue.filter { !library.isOnDevice($0) }
         HStack(spacing: 20) {
-            PlaylistMosaic(playlist: playlist, size: 116)
+            PlaylistMosaic(playlist: playlist, size: 116, cornerRadius: 10)
             VStack(alignment: .leading, spacing: 4) {
                 Text(playlist.name).font(.title.bold()).lineLimit(2)
                 Text(MacText.playlistSummary(tracks: playlist.entries.count, elsewhere: elsewhere.count, missing: missing))
@@ -186,10 +186,6 @@ struct AddTracksSheet: View {
     @State private var tracks: [Track] = []
     @State private var chosen: Set<EntityID> = []
 
-    private func byTitle(_ tracks: [Track]) -> [Track] {
-        tracks.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             TextField("Search", text: $query, prompt: Text("Title, artist, or album"))
@@ -212,21 +208,21 @@ struct AddTracksSheet: View {
                         }
                         .lineLimit(1)
                         Spacer()
-                        Text(MacText.time(track.duration)).foregroundStyle(.secondary).monospacedDigit()
+                        Text(SongTime.text(track.duration)).foregroundStyle(.secondary).monospacedDigit()
                     }
                 }
                 .toggleStyle(.checkbox)
             }
             .overlay { if tracks.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) } }
         }
-        .task(id: query) { tracks = byTitle(library.searchTracks(query: query)) }
+        .task(id: query) { tracks = library.searchTracks(query: query).byTitle }
         .frame(width: 520, height: 420)
         .navigationTitle("Add Tracks")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(chosen.isEmpty ? "Add" : "Add \(chosen.count)") {
-                    library.add(byTitle(library.tracks.filter { chosen.contains($0.id) }).map(\.id), to: playlist)
+                    library.add(library.tracks.filter { chosen.contains($0.id) }.byTitle.map(\.id), to: playlist)
                     dismiss()
                 }
                 .disabled(chosen.isEmpty)

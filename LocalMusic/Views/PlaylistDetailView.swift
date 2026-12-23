@@ -114,11 +114,11 @@ struct PlaylistDetailView: View {
                             startIndex: queueIndex
                         )
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .songRowInsets()
                     case .missing:
                         MissingTrackRow()
                             .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                            .songRowInsets()
                     }
                 }
                 .onMove { from, to in
@@ -264,7 +264,8 @@ struct AddTracksSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchDraft = ""
-    @State private var debouncedQuery = ""
+    /// The songs that match, by title.
+    @State private var tracks: [Track] = []
     @State private var debounceTask: Task<Void, Never>?
 
     /// The songs in the playlist when the sheet opened, and those chosen now.
@@ -277,7 +278,7 @@ struct AddTracksSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(filteredLibrary, id: \.id) { track in
+                ForEach(tracks) { track in
                     let included = chosen.contains(track.id)
                     Button {
                         toggle(track)
@@ -300,15 +301,13 @@ struct AddTracksSheet: View {
                 debounceTask = Task {
                     try? await Task.sleep(nanoseconds: 200_000_000)
                     if Task.isCancelled { return }
-                    await MainActor.run {
-                        debouncedQuery = newValue
-                    }
+                    tracks = library.searchTracks(query: newValue).byTitle
                 }
             }
             .navigationTitle("Add Tracks")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         commitIfNeeded()
                         dismiss()
@@ -318,17 +317,12 @@ struct AddTracksSheet: View {
             .onAppear {
                 original = Set(library.playlist(id)?.entries.map(\.track) ?? [])
                 chosen = original
+                tracks = library.searchTracks(query: searchDraft).byTitle
             }
             .onDisappear {
                 commitIfNeeded()
             }
         }
-    }
-
-    private var filteredLibrary: [Track] {
-        // `List` is lazy; no empty-query ceiling. The store's pre-lowercased
-        // index does the actual matching.
-        library.searchTracks(query: debouncedQuery)
     }
 
     private func toggle(_ track: Track) {

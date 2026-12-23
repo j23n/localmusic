@@ -122,7 +122,7 @@ private struct SeekBar: View {
     var body: some View {
         let time = target ?? player.currentTime
         HStack(spacing: 9) {
-            Text(MacText.time(time)).frame(width: 46, alignment: .trailing)
+            Text(SongTime.text(time)).frame(width: 46, alignment: .trailing)
             Slider(
                 value: Binding(get: { min(time, max(player.duration, 1)) }, set: { target = $0 }),
                 in: 0...max(player.duration, 1)
@@ -136,7 +136,7 @@ private struct SeekBar: View {
             .labelsHidden()
             .controlSize(.small)
             .disabled(player.currentTrack == nil)
-            Text("-" + MacText.time(player.duration - time)).frame(width: 46, alignment: .leading)
+            Text("-" + SongTime.text(player.duration - time)).frame(width: 46, alignment: .leading)
         }
         .font(.caption)
         .monospacedDigit()

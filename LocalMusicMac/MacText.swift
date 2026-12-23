@@ -1,19 +1,10 @@
 import Foundation
 import SyncKit
 
-/// Numbers and times as the Mac app shows them.
+/// Texts with numbers, as the Mac app shows them.
 enum MacText {
     static func count(_ number: Int, _ one: String) -> String {
         "\(number.formatted()) \(number == 1 ? one : one + "s")"
-    }
-
-    /// Such as `3:07` or `1:02:45`.
-    static func time(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds > 0 else { return "0:00" }
-        let total = Int(seconds), hours = total / 3600
-        return hours > 0
-            ? String(format: "%d:%02d:%02d", hours, total / 60 % 60, total % 60)
-            : String(format: "%d:%02d", total / 60, total % 60)
     }
 
     /// Such as `8 tracks, 2 not on this Mac`.

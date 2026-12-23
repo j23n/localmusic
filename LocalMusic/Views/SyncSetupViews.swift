@@ -286,15 +286,26 @@ private struct CodeText: View {
     init(_ groups: [String]) { self.groups = groups }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72))], spacing: 12) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                Text(group)
-            }
+        ViewThatFits(in: .horizontal) {
+            grid(perRow: groups.count > 5 ? 4 : groups.count)
+            // For large text.
+            grid(perRow: 2)
         }
         .font(.title3.monospaced())
+        .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(groups.map { $0.map(String.init).joined(separator: " ") }.joined(separator: ", "))
+    }
+
+    private func grid(perRow: Int) -> some View {
+        Grid(horizontalSpacing: 14, verticalSpacing: 12) {
+            ForEach(Array(stride(from: 0, to: groups.count, by: perRow)), id: \.self) { start in
+                GridRow {
+                    ForEach(start..<min(start + perRow, groups.count), id: \.self) { Text(groups[$0]).fixedSize() }
+                }
+            }
+        }
     }
 }
 
