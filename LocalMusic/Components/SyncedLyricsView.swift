@@ -49,8 +49,9 @@ struct SyncedLyricsView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                // Not `contentMargins`, which `scrollTo` leaves out on a Mac.
+                .padding(.vertical, verticalMargin)
             }
-            .contentMargins(.vertical, verticalMargin, for: .scrollContent)
             .onAppear { proxy.scrollTo(activeIndex, anchor: .center) }
             .onChange(of: activeIndex) { _, newIndex in
                 withAnimation(.easeInOut(duration: 0.3)) {

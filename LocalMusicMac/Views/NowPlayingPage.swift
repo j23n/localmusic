@@ -27,8 +27,9 @@ struct NowPlayingPage: View {
         GeometryReader { geometry in
             let hasLyrics = lyrics?.isEmpty == false
             let width = geometry.size.width, height = geometry.size.height
-            let side = max(120, min(400, height - 170, hasLyrics ? width * 0.4 : width - 80))
-            HStack(spacing: width * 0.06) {
+            let margin = max(32, width * 0.06)
+            let side = max(120, min(400, height - 170, hasLyrics ? width * 0.4 : width - 2 * margin))
+            HStack(spacing: margin) {
                 VStack(alignment: hasLyrics ? .leading : .center, spacing: 22) {
                     ArtworkView(artwork: track.artwork, pointSize: side, fullResolution: true)
                         .frame(width: side, height: side)
@@ -49,6 +50,7 @@ struct NowPlayingPage: View {
                         .frame(height: height * 0.88)
                 }
             }
+            .padding(.horizontal, margin)
             .frame(width: width, height: height)
         }
         .background {
