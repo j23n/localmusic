@@ -20,13 +20,13 @@ Two SwiftUI apps, both called LocalMusic. `LocalMusic/` is the iOS app, with thr
 
 ```
 LocalMusic/
-  LocalMusicApp.swift         # @main; opens the library, tab wiring
+  LocalMusicApp.swift         # @main; opens the library
   Logging.swift               # Log.<category> wrapping os.Logger
   Acknowledgments.txt         # licenses of the libraries
   Models/                     # Track, Playlist, SongMetadata, TrackLyrics,
                               # SyncWarning, RepeatMode, SyncedLyricLine
   Services/                   # see below
-  Views/                      # LibraryView, NowPlayingView, PlaylistsView,
+  Views/                      # MainTabs, LibraryView, NowPlayingView, PlaylistsView,
                               # PlaylistDetailView, MiniPlayerView,
                               # SettingsView, SyncView, SyncSetupViews
   Components/                 # views and texts for both apps; DocumentPicker is iOS only
@@ -75,4 +75,4 @@ Sync:
 - `KeychainSecretStore.read` returns `nil` only when a secret isn't there. Otherwise this device gives up its place in the vault
 - SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
 - `Models/`, `Services/` and `Components/` compile for iOS and macOS. Only `AudioPlayerManager` imports UIKit or AppKit, for the picture it gives the system
-- `LocalMusicMacTests/WindowTests.swift` opens the Mac app's windows. CI keeps pictures of them in the `mac-screenshots` artifact: look at them after changing a view
+- `LocalMusicMacTests/WindowTests.swift` opens the Mac app's windows. `LocalMusicTests/ScreenTests.swift` shows the iPhone app's screens. CI keeps pictures of both in the `mac-screenshots` and `screenshots` artifacts: look at them after changing a view

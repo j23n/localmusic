@@ -6,7 +6,6 @@ struct LocalMusicApp: App {
     @State private var player = AudioPlayerManager()
     @State private var library = LibraryStore()
     @State private var sync = SyncStore()
-    @State private var selectedTab = 0
     /// The scene phase as state, because `open` needs its current value after
     /// it has waited.
     @State private var isActive = false
@@ -21,27 +20,7 @@ struct LocalMusicApp: App {
 
     var body: some Scene {
         WindowGroup {
-            TabView(selection: $selectedTab) {
-                LibraryView { await open(startingOver: $0) }
-                    .miniPlayer { selectedTab = 1 }
-                    .tabItem {
-                        Label("Library", systemImage: "music.note.list")
-                    }
-                    .tag(0)
-
-                NowPlayingView()
-                    .tabItem {
-                        Label("Now Playing", systemImage: "play.circle.fill")
-                    }
-                    .tag(1)
-
-                PlaylistsView()
-                    .miniPlayer { selectedTab = 1 }
-                    .tabItem {
-                        Label("Playlists", systemImage: "rectangle.stack.fill")
-                    }
-                    .tag(2)
-            }
+            MainTabs { await open(startingOver: $0) }
             .environment(player)
             .environment(library)
             .environment(sync)
@@ -111,24 +90,3 @@ private enum UITest {
     }
 }
 #endif
-
-// MARK: - Mini Player Modifier
-
-private struct MiniPlayerModifier: ViewModifier {
-    @Environment(AudioPlayerManager.self) private var player
-    let onTap: () -> Void
-
-    func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom) {
-            if player.currentTrack != nil {
-                MiniPlayerView(onTap: onTap)
-            }
-        }
-    }
-}
-
-extension View {
-    func miniPlayer(onTap: @escaping () -> Void) -> some View {
-        modifier(MiniPlayerModifier(onTap: onTap))
-    }
-}
