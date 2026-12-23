@@ -222,14 +222,14 @@ struct LibraryView: View {
                         .foregroundStyle(.primary)
                 }
                 .listRowSeparator(.hidden)
-                .songRowInsets(vertical: 2)
+                .listRowInsets(.vertical, 2)
 
                 ForEach(sections, id: \.title) { section in
                     Section {
                         ForEach(section.tracks) { track in
                             TrackRowButton(track: track)
                                 .listRowSeparator(.hidden)
-                                .songRowInsets()
+                                .listRowInsets(.vertical, 0)
                         }
                     } header: {
                         Text(section.title)
@@ -323,22 +323,6 @@ private struct TrackRowButton: View {
             library.errorMessage = "This song can't be removed from this device until it's safe in the sync folder and another device knows about it."
         }
     }
-}
-
-private struct SongRowInsets: ViewModifier {
-    let vertical: CGFloat
-    @Environment(\.horizontalSizeClass) private var widthClass
-
-    func body(content: Content) -> some View {
-        // Where the system puts titles and headers on an iPad and an iPhone.
-        let side: CGFloat = widthClass == .regular ? 20 : 16
-        content.listRowInsets(EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side))
-    }
-}
-
-extension View {
-    /// Lines a row up with the titles and headers of its list.
-    func songRowInsets(vertical: CGFloat = 0) -> some View { modifier(SongRowInsets(vertical: vertical)) }
 }
 
 // MARK: - Track Row

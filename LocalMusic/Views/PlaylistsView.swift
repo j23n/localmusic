@@ -21,7 +21,7 @@ struct PlaylistsView: View {
                                 playlistRow(playlist)
                             }
                             .listRowSeparator(.hidden)
-                            .songRowInsets()
+                            .listRowInsets(.vertical, 0)
                         }
                         .onDelete { offsets in
                             library.deletePlaylists(at: offsets)

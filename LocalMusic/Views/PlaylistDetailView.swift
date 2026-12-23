@@ -114,11 +114,11 @@ struct PlaylistDetailView: View {
                             startIndex: queueIndex
                         )
                         .listRowSeparator(.hidden)
-                        .songRowInsets()
+                        .listRowInsets(.vertical, 0)
                     case .missing:
                         MissingTrackRow()
                             .listRowSeparator(.hidden)
-                            .songRowInsets()
+                            .listRowInsets(.vertical, 0)
                     }
                 }
                 .onMove { from, to in
@@ -197,7 +197,7 @@ private struct PlaylistPlayAllButton: View {
             .padding(.vertical, 10)
             .background(Color.accentColor, in: Capsule())
             .frame(maxWidth: 400)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
         .listRowSeparator(.hidden)
@@ -292,9 +292,11 @@ struct AddTracksSheet: View {
                         }
                     }
                     .listRowSeparator(.hidden)
+                    .listRowInsets(.vertical, 4)
                 }
             }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 0)
             .searchable(text: $searchDraft, prompt: "Search library")
             .onChange(of: searchDraft) { _, newValue in
                 debounceTask?.cancel()
