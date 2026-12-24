@@ -1,12 +1,14 @@
 name: LocalMusic
 options:
   bundleIdPrefix: com.j23n.localmusic
+  # The owner's team from J23N_TEAM, when this clone has no Signing.xcconfig yet.
+  preGenCommand: make --no-print-directory signing-default
   deploymentTarget:
     iOS: "26.0"
     macOS: "26.0"
   xcodeVersion: "26.0"
 
-# The owner's team, from the gitignored Signing.xcconfig (make signing TEAM=…).
+# The owner's team, from the gitignored Signing.xcconfig (apple-ci README.md, "Signing").
 configFiles:
   Debug: Config/Project.xcconfig
   Release: Config/Project.xcconfig
