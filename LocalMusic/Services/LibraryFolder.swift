@@ -29,6 +29,14 @@ enum LibraryFolder {
         UserDefaults.standard.removeObject(forKey: "lastSynced")
         SharedSong.removeAll()
     }
+
+    /// Forgets the folder that earlier versions synced through, and what they
+    /// noted about sync.
+    static func removeOldSettings() {
+        for key in ["syncPlace", "syncFolderBookmark", "recoveryCodeChanged", "syncTroubleSince", "returnedEntities"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
 }
 
 /// A readable copy of a song, for the share sheet.

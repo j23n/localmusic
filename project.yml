@@ -23,7 +23,7 @@ packages:
   # change.
   SyncKit:
     url: https://github.com/j23n/synckit
-    revision: 04494dac7281b1d5b22905a7eb9eae231235ac95
+    revision: a2805801f7d4e8b91406e2389040cc407607207f
   # SyncKit's own version. Songs and playlists are read and edited with it.
   Automerge:
     url: https://github.com/automerge/automerge-swift
@@ -39,6 +39,9 @@ targets:
       - LocalMusic
     dependencies:
       - package: SyncKit
+        product: SyncKit
+      - package: SyncKit
+        product: SyncKitUI
       - package: Automerge
       # A Mac's sandbox lets an app reach iCloud only when the app itself links
       # this.

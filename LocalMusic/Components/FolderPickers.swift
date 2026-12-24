@@ -37,6 +37,21 @@ private struct ImportPicker: ViewModifier {
     @Environment(LibraryStore.self) private var library
 
     func body(content: Content) -> some View {
+        #if DEBUG
+        if let folder = UITest.musicFolder {
+            content.onChange(of: isPresented) {
+                if isPresented { library.importSongs(from: folder) }
+                isPresented = false
+            }
+        } else {
+            picker(content)
+        }
+        #else
+        picker(content)
+        #endif
+    }
+
+    private func picker(_ content: Content) -> some View {
         content.folderPicker(
             isPresented: $isPresented,
             message: "LocalMusic keeps its own encrypted copy of the songs in the folder. The originals stay, so the songs take up space twice.",

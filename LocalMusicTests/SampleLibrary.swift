@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import SyncKit
+import SyncKitUI
 import Testing
 @testable import LocalMusic
 
@@ -32,10 +33,14 @@ struct SampleLibrary {
     let library = LibraryStore()
     let player = AudioPlayerManager()
     let sync: SyncStore
+    /// What the windows remember, apart from the app's own.
+    let defaults: UserDefaults
 
-    /// - Parameter cloud: what stands in for iCloud, if this build can use it.
-    init(_ folder: TestFolder, deviceName: String, cloud: MemoryCloud? = nil) async throws {
-        let vault = try folder.vault(deviceName), shared = SharedArtwork()
+    /// - Parameter canSync: whether something stands in for iCloud. Otherwise
+    ///   it's as in a build that isn't signed for it.
+    init(_ folder: TestFolder, deviceName: String, canSync: Bool = false) async throws {
+        let place = canSync ? folder.place : .nowhere
+        let vault = try folder.vault(deviceName, place), shared = SharedArtwork()
         var ids: [EntityID] = []
         for song in Self.songs {
             let file = try folder.file("import/\(song.title).mp3", Data(song.title.utf8))
@@ -47,8 +52,8 @@ struct SampleLibrary {
             _ = try await vault.addSong(id, fileAt: file, metadata: metadata, artwork: shared)
             ids.append(id)
         }
-        let defaults = try #require(UserDefaults(suiteName: cloud == nil ? "SampleLibrary" : "SampleLibrary iCloud"))
-        sync = SyncStore(cloud: cloud, bookmark: FolderBookmark(key: "none", userDefaults: defaults), defaults: defaults)
+        defaults = try #require(UserDefaults(suiteName: "SampleLibrary-\(UUID().uuidString)"))
+        sync = SyncStore(place: place, defaults: defaults)
         await library.open { vault }
         library.sortOption = .title
         player.use(vault.engine, artwork: library.artwork)
@@ -59,6 +64,13 @@ struct SampleLibrary {
         }
         await library._testWaitForEdits()
         await library._testWaitForApply()
+        try await sync.syncAlone()
+    }
+
+    /// Turns on sync, without the screens.
+    func turnOnSync() async throws {
+        try await #require(library.vault).engine.start(savedCode: RecoveryCode())
+        try await sync.syncAlone()
     }
 
     /// Deletes a playlist that another device changes before it knows, so that
@@ -73,9 +85,8 @@ struct SampleLibrary {
         _ = try await vault.engine.sync()
         try await other.add(playlist.newEntries(for: [library.displayTracks[2].id]), to: playlist.id)
         _ = try await other.engine.sync()
-        await sync.finish(try await vault.engine.sync())
-        try #require(sync.warnings.count == 1)
-        await sync.refresh()
+        try await sync.syncAlone()
+        try #require(sync.questions == 1)
     }
 
     /// Puts a song into the player, without its audio.

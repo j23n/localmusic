@@ -11,14 +11,20 @@ struct LibraryView: View {
     var body: some View {
         @Bindable var library = library
         NavigationStack {
-            trackListView
-                .pageSearch(text: $library.searchText, prompt: "Search by title, artist, or album")
-                .refreshable { await sync.sync() }
-                .navigationTitle("Library")
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) { sortMenu }
-                    ToolbarItem(placement: .primaryAction) { SettingsButton() }
+            Group {
+                if library.isEmpty {
+                    EmptyLibraryView()
+                } else {
+                    trackListView
+                        .pageSearch(text: $library.searchText, prompt: "Search by title, artist, or album")
                 }
+            }
+            .refreshable { await sync.sync() }
+            .navigationTitle("Library")
+            .toolbar {
+                if !library.isEmpty { ToolbarItem(placement: .primaryAction) { sortMenu } }
+                ToolbarItem(placement: .primaryAction) { SettingsButton() }
+            }
         }
     }
 
@@ -47,6 +53,10 @@ struct LibraryView: View {
         List {
             // Not in sections: a Mac would add an empty row as their header, as
             // high as the title bar.
+            SyncNotices()
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets())
+
             if let progress = library.importProgress, progress.total > 0 {
                 HStack {
                     ProgressView(value: Double(progress.completed),
