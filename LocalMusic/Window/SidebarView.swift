@@ -94,8 +94,7 @@ private struct SyncStatusView: View {
     private var status: SidebarStatus {
         SidebarStatus(.init(
             importProgress: library.importProgress, isImporting: library.isImporting, exportProgress: app.exportProgress,
-            phase: sync.phase, isSyncing: sync.isSyncing, devices: sync.devices.count, warnings: sync.warnings.count,
-            problem: sync.problem, uploadsLeft: sync.uploadsLeft, downloadsLeft: sync.downloadsLeft
+            isOn: sync.isOn, isGettingLibrary: sync.isGettingLibrary, isSyncing: sync.isSyncing, questions: sync.questions
         ))
     }
 
@@ -145,7 +144,7 @@ private struct SyncStatusView: View {
         } else if app.exportProgress != nil {
             Button("Stop Exporting", systemImage: "xmark.circle.fill") { app.cancelExport() }
                 .modifier(SidebarButton())
-        } else if sync.phase == .on || sync.phase == .catchingUp {
+        } else if sync.isOn {
             Button("Sync Now", systemImage: "arrow.clockwise") { Task { await sync.sync() } }
                 .modifier(SidebarButton())
                 .disabled(sync.isSyncing)

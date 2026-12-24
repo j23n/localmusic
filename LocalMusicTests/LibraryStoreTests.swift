@@ -1,5 +1,6 @@
 import Foundation
 import SyncKit
+import SyncKitUI
 import Testing
 @testable import LocalMusic
 
@@ -161,9 +162,9 @@ struct LibraryStoreTests {
         let folder = try TestFolder(), vault = try folder.vault()
         let track = try await folder.addSong("One", to: vault)
         let store = LibraryStore()
-        #expect(store.status == .opening)
+        #expect(!store.status.isReady)
         await store.open { vault }
-        #expect(store.status == .ready)
+        #expect(store.status.isReady)
         #expect(store.tracks == [track])
         #expect(store.track(track.id) == track)
     }
@@ -171,10 +172,13 @@ struct LibraryStoreTests {
     @Test func open_canBeTriedAgain() async throws {
         let folder = try TestFolder(), store = LibraryStore()
         await store.open { throw SyncError.unreadableCopy }
-        #expect(store.status == .failed(SyncMessage.text(for: SyncError.unreadableCopy), isUnreadable: true))
+        guard case .failed(SyncError.unreadableCopy) = store.status else {
+            Issue.record("It says \(store.status)")
+            return
+        }
         let vault = try folder.vault()
         await store.open { vault }
-        #expect(store.status == .ready)
+        #expect(store.status.isReady)
     }
 
     @Test func open_twiceAtOnceMakesOneVault() async throws {
@@ -190,7 +194,7 @@ struct LibraryStoreTests {
         let opened = await [first, second]
         #expect(opened.filter { $0 }.count == 1)
         #expect(count.withLock { $0 } == 1)
-        #expect(store.status == .ready)
+        #expect(store.status.isReady)
     }
 
     // MARK: - Playlists
@@ -259,7 +263,7 @@ struct LibraryStoreTests {
         store.add([try #require(EntityID(kind: Track.kind, name: "1"))], to: playlist)
         await store._testWaitForEdits()
 
-        #expect(store.errorMessage == SyncMessage.text(for: SyncError.deleted(playlist)))
+        #expect(store.errorMessage == SyncText.localMusic.text(for: SyncError.deleted(playlist)))
         for _ in 0..<200 where !store.playlists.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(store.playlists.isEmpty)
     }

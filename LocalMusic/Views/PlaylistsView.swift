@@ -64,7 +64,7 @@ struct PlaylistsView: View {
             Text("No Playlists")
                 .font(.title3)
                 .fontWeight(.medium)
-            Text("Tap + to create one. Importing a folder also brings its .m3u and .pls files.")
+            Text("Tap + to create one. Importing music also brings its .m3u and .pls files.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

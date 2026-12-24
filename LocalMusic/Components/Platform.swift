@@ -60,15 +60,6 @@ extension View {
         #endif
     }
 
-    /// For a field with a code.
-    func codeInput() -> some View {
-        #if os(macOS)
-        font(.body.monospaced()).autocorrectionDisabled()
-        #else
-        font(.body.monospaced()).autocorrectionDisabled().textInputAutocapitalization(.characters)
-        #endif
-    }
-
     /// The size of a sheet with a list. Only a Mac's sheets need one.
     func listSheetSize() -> some View {
         #if os(macOS)

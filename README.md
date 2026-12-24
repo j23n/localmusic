@@ -7,7 +7,7 @@ A music player for your own audio files on iPhone, iPad and Mac. Import a folder
 ## Features
 
 - **Your files** — import a folder; its subfolders come along, and importing it again adds only what's new
-- **Sync** — songs, playlists and artwork on all your devices, through your iCloud, or through a folder you choose, such as one that [Syncthing](https://syncthing.net/) keeps in step
+- **Sync** — songs, playlists and artwork on all your devices, through your iCloud
 - **Private** — everything is encrypted on the device and wherever it syncs; only your devices can read it
 - **Space** — keep every song on the device, or download songs when you play them
 - **A way out** — export the whole library, or some songs, as ordinary audio files and `.m3u8` playlists
@@ -43,21 +43,23 @@ Once per Mac, install Xcode and XcodeGen (`brew install xcodegen`), and put your
 
 ## Setup
 
-1. Choose **Import a Folder** and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. Its library isn't part of the device's backups, so keep the originals until sync is on.
-2. In **Settings › Sync**, choose **Turn On Sync** and save the recovery code. The library syncs through your iCloud, unless you choose a folder there. A build that isn't signed for iCloud only has the folder.
-3. On each other device, choose **Join Your Other Devices** on the first screen, with the same Apple Account or folder, and type the code that **Add a Device** shows in the settings of the first one. Both then show a number to compare.
+1. Choose **Get Started**, then **Import Music…**, and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. The library isn't part of the device's backups, so keep the originals until sync is on.
+2. Choose **Turn On Sync** above your songs or in **Settings › Sync**, and save the recovery code. The library then syncs through your iCloud.
+3. On each other device, sign in to the same iCloud account and choose **Join Another Device** on the first screen. Scan or type the code that **Add a Device** shows in **Settings › Sync** of the first one. Both then show a number to compare.
+
+A build that isn't signed for iCloud can't sync, and says so. Everything else works. Earlier versions could sync through a folder, such as one that Syncthing keeps in step. LocalMusic doesn't read that folder any more.
 
 After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.
 
 ## Architecture
 
-One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides the layout: from 780 points, a sidebar, tables and a player bar (`LibraryWindow`), and below that, tabs (`MainTabs`). An iPhone always has tabs. Settings, sync and the first screen are the same everywhere. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
+One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides the layout: from 780 points, a sidebar, tables and a player bar (`LibraryWindow`), and below that, tabs (`MainTabs`). An iPhone always has tabs. Settings, sync and the first screen are the same everywhere. The screens for sync are SyncKit's own (`SyncKitUI`), as in every j23n app, and [docs/SYNC.md](docs/SYNC.md) says what LocalMusic puts into SyncKit. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
 
 ```mermaid
 flowchart LR
   Folder[Picked folder] -->|FolderImporter| Vault[MusicVault]
   Vault --- Engine[(SyncEngine, encrypted)]
-  Engine <-->|SyncStore| Shared[iCloud or a sync folder]
+  Engine <-->|MusicSync| Shared[iCloud]
   Vault --> Library[LibraryStore] --> Views
   Engine -->|SongAssetLoader| Player[AudioPlayerManager]
 ```
@@ -70,9 +72,8 @@ flowchart LR
 | `LibraryStore` | The library as the views show it; edits, search, sorting, import |
 | `FolderImporter`, `MetadataLoader` | Copy a folder's songs and playlists into the library; read tags, lyrics and playlist files |
 | `LibraryExporter` | Writes songs and playlists to a folder as ordinary files |
-| `SyncStore`, `SyncSetup` | Run sync; the steps to turn it on, add a device and recover |
-| `SyncPlaceStore`, `CloudAccess`, `CoordinatedFolderAccess` | Where the library syncs: iCloud, or a folder |
-| `KeychainSecretStore` | The keys |
+| `SyncStore`, `MusicSync` | Connect the library to SyncKit's sync and its screens; send and fetch songs |
+| `SyncPlace`, `CloudAccess` | iCloud, or nothing in a build that isn't signed for it; the keys |
 | `AudioPlayerManager`, `SongAssetLoader` | Playback, queue and lock screen; audio decrypted as `AVPlayer` asks for it |
 
 ## AI disclaimer

@@ -1,4 +1,3 @@
-import SyncKit
 import Testing
 @testable import LocalMusic
 
@@ -12,8 +11,8 @@ struct WindowTextTests {
 
     @Test func deleteMessage_saysFromWhere() {
         let tracks = Fixtures.tracks(2)
-        #expect(WindowText.deleteMessage(tracks, phase: .off, devices: 0).contains("from \(Device.this) and"))
-        #expect(WindowText.deleteMessage(tracks, phase: .on, devices: 3).contains("from all 3 devices and"))
+        #expect(WindowText.deleteMessage(tracks, isSynced: false).contains("from \(Device.this) and"))
+        #expect(WindowText.deleteMessage(tracks, isSynced: true).contains("from all your devices and"))
         #expect(WindowText.deleteTitle(tracks) == "Delete 2 songs?")
         #expect(WindowText.deleteTitle([tracks[0]]) == "Delete “T0”?")
     }
@@ -30,32 +29,32 @@ struct SidebarStatusTests {
 
     private func status(_ change: (inout SidebarStatus.Input) -> Void) -> SidebarStatus {
         var input = SidebarStatus.Input()
-        input.phase = .on
-        input.devices = 3
+        input.isOn = true
         change(&input)
         return SidebarStatus(input)
     }
 
     @Test func off() {
-        #expect(status { $0.phase = .off } == SidebarStatus("Only on \(Device.this)", "Sync is off", .off))
+        #expect(status { $0.isOn = false } == SidebarStatus("Only on \(Device.this)", "Sync is off", .off))
     }
 
-    @Test func synced() {
-        #expect(status { _ in } == SidebarStatus("Synced", "3 devices", .done))
+    @Test func on() {
+        #expect(status { _ in } == SidebarStatus("Sync is on", "Through your iCloud", .done))
+        #expect(status { $0.isSyncing = true }.kind == .busy)
     }
 
     @Test func importComesBeforeEverything() {
         let status = status {
             $0.isImporting = true
             $0.importProgress = .init(completed: 2, total: 12)
-            $0.problem = "x"
+            $0.questions = 1
         }
         #expect(status == SidebarStatus("Importing", "2 of 12 songs", .busy))
     }
 
-    @Test func troubleComesBeforeTransfers() {
-        #expect(status { ($0.problem, $0.downloadsLeft) = ("x", 4) }.kind == .trouble)
-        #expect(status { ($0.warnings, $0.downloadsLeft) = (1, 4) }.kind == .trouble)
-        #expect(status { ($0.uploadsLeft, $0.downloadsLeft) = (1, 4) } == SidebarStatus("Downloading", "4 files left", .busy))
+    /// Also on a device that another one removed, where sync is off.
+    @Test(arguments: [true, false])
+    func questionsComeBeforeTheRest(isOn: Bool) {
+        #expect(status { ($0.isOn, $0.isSyncing, $0.questions) = (isOn, true, 1) }.kind == .trouble)
     }
 }

@@ -4,7 +4,7 @@
 
 # LocalMusic
 
-Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through iCloud or a folder the user picks. Dependencies: SyncKit, and automerge-swift, which it brings.
+Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through iCloud. Dependencies: SyncKit with its screens (`SyncKitUI`), and automerge-swift, which it brings.
 
 ## Build
 
@@ -35,13 +35,13 @@ LocalMusic/
   Logging.swift               # Log.<category> wrapping os.Logger
   Acknowledgments.txt         # licenses of the libraries
   Models/                     # Track, Playlist, SongMetadata, TrackLyrics,
-                              # SyncWarning, RepeatMode, SyncedLyricLine
+                              # RepeatMode, SyncedLyricLine
   Services/                   # see below
   Window/                     # AppModel (what a window's views share), and the wide
                               # layout: LibraryWindow, SidebarView, LibraryPage,
                               # PlaylistPage, SongTable (cells, menu), NowPlayingPage,
                               # PlayerBar, WindowText (texts that depend on numbers)
-  Views/                      # AppWindow, WelcomeView, SettingsView, SyncView, SyncSetupViews,
+  Views/                      # AppWindow, SettingsView, EmptyLibraryView, SyncPage (SyncKit's page and cards),
                               # and the narrow layout: MainTabs, LibraryView, NowPlayingView,
                               # PlaylistsView, PlaylistDetailView, MiniPlayerView
   Components/                 # parts of both layouts; Platform (what differs between the
@@ -57,6 +57,7 @@ The library:
 - `Services/LibraryExporter.swift` — writes songs and playlists to a folder as ordinary files
 - `Services/ArtworkCache.swift` — decoded artwork, in memory only
 - `Services/LibraryFolder.swift` — where SyncKit's folder is; readable copies for the share sheet
+- `Services/FolderBookmark.swift` — the security-scoped bookmark of the folder that songs were imported from
 
 Playback:
 
@@ -66,12 +67,10 @@ Playback:
 
 Sync:
 
-- `Services/SyncStore.swift` — `@Observable @MainActor`; when to sync, uploads and downloads, devices, warnings
-- `Services/SyncSetup.swift` — the steps to turn on sync, pair, recover and change the code, without views
-- `Services/SyncPlaceStore.swift`, `CloudAccess.swift` — where SyncKit's objects go: iCloud, or a picked folder; whether this build is signed for iCloud
-- `Services/CoordinatedFolderAccess.swift`, `FolderBookmark.swift` — the sync folder, file coordination, and the security-scoped bookmarks of both folders
-- `Services/KeychainSecretStore.swift` — SyncKit's keys
-- `Services/SyncMessage.swift` — what the app says for each error
+- `Services/SyncStore.swift` — `@Observable @MainActor`; makes SyncKit's `SyncModel`, which runs sync and holds what the screens show; which songs stay here
+- `Services/MusicSync.swift` — what `SyncKitUI` asks of the library (`SyncService`): what's here, names, what changed, uploads and downloads
+- `Services/SyncPlace.swift`, `CloudAccess.swift` — where SyncKit's objects go: iCloud, or nowhere in a build that isn't signed for it; the keys
+- [docs/SYNC.md](docs/SYNC.md) — the entities, how conflicts are settled, and what the app asks
 
 ## Key patterns
 
@@ -79,12 +78,14 @@ Sync:
 - **Never change what a field in `MusicVault` means, or `MusicVault.app`'s ID.** Devices with other versions of the app read the same library. Add a new field instead
 - A song's ID is `track:<SHA-256 of its file>`, so the same file is one song on every device. A song without `blob.audio` isn't imported yet and doesn't count
 - A playlist's entries are a map from an ID to a song and a position. Change only the positions of what moved, so edits on two devices merge
-- A playlist that was deleted on one device and changed on another comes back, and so does a song that another device imported again. It stays, and each device that knew of the deletion says so in Settings › Sync, with a way to delete it (`SyncWarning.returned`)
+- A playlist that was deleted on one device and changed on another comes back, and so does a song that another device imported again. It stays, and each device that knew of the deletion says so in Settings › Sync, with a way to delete it. SyncKit does that
 - **Nothing readable on the disk**, except the copy for the share sheet and artwork on its way into SyncKit, both in the temporary folder
-- `CoordinatedFolderAccess.listFiles` throws when the sync folder can't be reached. It must never return an empty list then
+- **The screens for sync are SyncKit's.** Don't add one here, and don't change what they say. Report a problem in j23n/synckit instead
+- Sync goes through iCloud only. Only importing and exporting ask for a folder
 - Make the iCloud store only with `CloudAccess.store()`. CloudKit stops an app that isn't signed for it, as tests and CI builds aren't
-- `KeychainSecretStore.read` returns `nil` only when a secret isn't there. Otherwise this device gives up its place in the vault
-- SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
+- Keep the service name in `KeychainSecretStore.localMusic`, and its login keychain for builds without a profile. Otherwise the keys aren't found
+- A Debug build syncs through the folder in `UITEST_SYNC_FOLDER` instead of iCloud, for tests
+- SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin, and move it in every app
 - **Everything compiles for iOS and macOS.** Put what differs into `Components/Platform.swift` or `FormParts.swift`, and keep `#if os` out of the screens where you can
 - A cell or menu of a `Table` gets the stores with `stores(of:)`. A Mac can make them without the page's environment, and then the app stops
 - In a narrow window's `List`, rows above the first header don't go into a `Section`. A Mac adds an empty row as that section's header, as high as the title bar

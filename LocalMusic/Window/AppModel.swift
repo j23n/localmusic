@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SyncKit
+import SyncKitUI
 #if os(macOS)
 import AppKit
 #endif
@@ -103,7 +104,7 @@ final class AppModel {
                 downloading.remove(track.id)
                 await library.refreshBlobs()
             }
-            if let failure { library.errorMessage = SyncMessage.text(for: failure) }
+            if let failure { library.errorMessage = SyncText.localMusic.text(for: failure) }
         }
     }
 
@@ -143,7 +144,7 @@ final class AppModel {
             } catch is CancellationError {
                 Log.library.info("Export cancelled")
             } catch {
-                library.errorMessage = SyncMessage.text(for: error)
+                library.errorMessage = SyncText.localMusic.text(for: error)
             }
             if isAccessing { parent.stopAccessingSecurityScopedResource() }
             exportProgress = nil
