@@ -218,6 +218,17 @@ struct WindowTests {
         try await show(AppWindow(app: app) { _ in }, app, "offer-narrow", size: CGSize(width: 390, height: 720))
     }
 
+    /// The offer above the songs leaves the page as high as the window.
+    @Test func offerLeavesSongsInTheWindow() async throws {
+        let folder = try TestFolder(), app = try await app(folder, canSync: true)
+        try #require(app.sync.model?.offersSync == true)
+        let window = open(app, size: Self.large)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        let end = try listEnd(in: window)
+        #expect(end > 200 && end < Self.large.height)
+    }
+
     @Test func unreadableLibrary() async throws {
         let app = AppModel(sync: SyncStore(place: .nowhere, defaults: defaults))
         await app.library.open { throw SyncError.unreadableCopy }
