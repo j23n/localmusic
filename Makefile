@@ -29,7 +29,7 @@ test-app-mac: SIGNED_LOCALLY = CODE_SIGNING_ALLOWED=NO
 
 help:
 	@echo "make bootstrap  the tools and the Xcode project"
-	@echo "make signing TEAM=…   your Apple Developer team, once per clone"
+	@echo "make signing TEAM=…   your Apple Developer team, for this clone only"
 	@echo "make test       the checks that need no Mac"
 	@echo "make build      the app for the iOS Simulator and the Mac, unsigned"
 	@echo "make test-app   the unit tests on an iPhone simulator and on the Mac"

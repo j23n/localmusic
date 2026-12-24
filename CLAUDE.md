@@ -8,7 +8,7 @@ Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. 
 ## Build
 
 ```
-make bootstrap   # XcodeGen, and LocalMusic.xcodeproj from project.yml
+xcodegen         # LocalMusic.xcodeproj from project.yml; then build in Xcode
 make build       # for the iOS Simulator and the Mac, unsigned
 make test-app    # the unit tests, on an iPhone simulator and on the Mac
 make test-ui     # the UI test on iPhone and iPad, and the screens on an iPad
@@ -19,7 +19,6 @@ Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 wi
 Where LocalMusic differs from the shared rules above:
 
 - There's no Swift package, so nothing builds on Linux. `make test` only checks that no team is in git
-- Source folders aren't synchronized. `make project` writes the project again after a file came or went
 - FeedbackKit and the workflows for Claude on GitHub aren't set up here
 
 `.claude/CONVENTIONS.md` has the older conventions for architecture and UI. Where they disagree with the shared rules, the shared rules win.
