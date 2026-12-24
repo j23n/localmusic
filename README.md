@@ -43,7 +43,7 @@ Once per Mac, install Xcode and XcodeGen (`brew install xcodegen`), and put your
 
 ### Sync through iCloud
 
-A build syncs through iCloud when a team signs it whose App ID `com.j23n.localmusic.app` has iCloud with CloudKit and the container `iCloud.com.j23n.localmusic.app`. Builds for the simulator, and unsigned ones, only offer a folder.
+A build syncs through iCloud when a team signs it whose App ID `com.j23n.localmusic.app` has iCloud with CloudKit and the container `iCloud.com.j23n.localmusic.app`. Builds for the simulator, and unsigned ones, can't sync, and say so in **Settings › Sync**.
 
 Xcode's own builds use the container's Development environment, and TestFlight and the App Store use Production. The two don't share anything. Production needs the record types first: turn on sync in a build from Xcode, wait until a song has gone up, and choose **Deploy Schema Changes** in the [CloudKit Console](https://icloud.developer.apple.com).
 
@@ -53,7 +53,7 @@ Xcode's own builds use the container's Development environment, and TestFlight a
 2. Choose **Turn On Sync** above your songs or in **Settings › Sync**, and save the recovery code. The library then syncs through your iCloud.
 3. On each other device, sign in to the same iCloud account and choose **Join Another Device** on the first screen. Scan or type the code that **Add a Device** shows in **Settings › Sync** of the first one. Both then show a number to compare.
 
-A build that isn't signed for iCloud can't sync, and says so. Everything else works. Earlier versions could sync through a folder, such as one that Syncthing keeps in step. LocalMusic doesn't read that folder any more.
+Earlier versions could sync through a folder, such as one that Syncthing keeps in step. LocalMusic doesn't read that folder any more.
 
 After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.
 
