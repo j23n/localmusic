@@ -45,42 +45,38 @@ struct LibraryView: View {
         let sections = library.sections
         let total = library.displayTracks.count
         List {
+            // Not in sections: a Mac would add an empty row as their header, as
+            // high as the title bar.
             if let progress = library.importProgress, progress.total > 0 {
-                Section {
-                    HStack {
-                        ProgressView(value: Double(progress.completed),
-                                     total: Double(max(progress.total, 1)))
-                        Text("\(progress.completed)/\(progress.total)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
+                HStack {
+                    ProgressView(value: Double(progress.completed),
+                                 total: Double(max(progress.total, 1)))
+                    Text("\(progress.completed)/\(progress.total)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
                 .listRowSeparator(.hidden)
             }
 
             if total == 0 {
-                Section {
-                    Text(library.searchText.isEmpty
-                         ? "No tracks."
-                         : "No matches for “\(library.searchText)”")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, 30)
-                }
-                .listRowSeparator(.hidden)
+                Text(library.searchText.isEmpty
+                     ? "No tracks."
+                     : "No matches for “\(library.searchText)”")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 30)
+                    .listRowSeparator(.hidden)
             } else {
-                Section {
-                    Text("\(total) track\(total == 1 ? "" : "s")")
-                        .font(.caption)
-                        .fontWeight(.medium)
-                        .textCase(.uppercase)
-                        .tracking(0.5)
-                        .foregroundStyle(.primary)
-                }
-                .listRowSeparator(.hidden)
-                .listRowInsets(.vertical, 2)
+                Text("\(total) track\(total == 1 ? "" : "s")")
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .textCase(.uppercase)
+                    .tracking(0.5)
+                    .foregroundStyle(.primary)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(.vertical, 2)
 
                 ForEach(sections, id: \.title) { section in
                     Section {

@@ -8,7 +8,7 @@ Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. 
 ## Build
 
 ```
-make bootstrap   # XcodeGen, and LocalMusic.xcodeproj from project.yml
+xcodegen         # LocalMusic.xcodeproj from project.yml; then build in Xcode
 make build       # for the iOS Simulator and the Mac, unsigned
 make test-app    # the unit tests, on an iPhone simulator and on the Mac
 make test-ui     # the UI test on iPhone and iPad, and the screens on an iPad
@@ -19,7 +19,6 @@ Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 wi
 Where LocalMusic differs from the shared rules above:
 
 - There's no Swift package, so nothing builds on Linux. `make test` only checks that no team is in git
-- Source folders aren't synchronized. `make project` writes the project again after a file came or went
 - FeedbackKit and the workflows for Claude on GitHub aren't set up here
 
 `.claude/CONVENTIONS.md` has the older conventions for architecture and UI. Where they disagree with the shared rules, the shared rules win.
@@ -79,6 +78,7 @@ Sync:
 - **Never change what a field in `MusicVault` means, or `MusicVault.app`'s ID.** Devices with other versions of the app read the same library. Add a new field instead
 - A song's ID is `track:<SHA-256 of its file>`, so the same file is one song on every device. A song without `blob.audio` isn't imported yet and doesn't count
 - A playlist's entries are a map from an ID to a song and a position. Change only the positions of what moved, so edits on two devices merge
+- A playlist that was deleted on one device and changed on another comes back, and so does a song that another device imported again. It stays, and each device that knew of the deletion says so in Settings › Sync, with a way to delete it (`SyncWarning.returned`)
 - **Nothing readable on the disk**, except the copy for the share sheet and artwork on its way into SyncKit, both in the temporary folder
 - `CoordinatedFolderAccess.listFiles` throws when the sync folder can't be reached. It must never return an empty list then
 - Make the iCloud store only with `CloudAccess.store()`. CloudKit stops an app that isn't signed for it, as tests and CI builds aren't
@@ -86,4 +86,5 @@ Sync:
 - SyncKit is pinned to a commit in `project.yml`. Its format isn't final: read its README before moving the pin
 - **Everything compiles for iOS and macOS.** Put what differs into `Components/Platform.swift` or `FormParts.swift`, and keep `#if os` out of the screens where you can
 - A cell or menu of a `Table` gets the stores with `stores(of:)`. A Mac can make them without the page's environment, and then the app stops
+- In a narrow window's `List`, rows above the first header don't go into a `Section`. A Mac adds an empty row as that section's header, as high as the title bar
 - `LocalMusicTests/WindowTests.swift` opens the windows on a Mac. `LocalMusicTests/ScreenTests.swift` shows the screens on iPhone and iPad. `tools/with-pictures.sh` takes the pictures. They're in `.build/Pictures` and `.build/TestResults`, and in CI's `mac` and `iphone-ipad` artifacts: look at them after changing a view

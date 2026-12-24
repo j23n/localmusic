@@ -99,11 +99,9 @@ struct PlaylistDetailView: View {
         }
 
         List {
-            if !resolved.isEmpty {
-                Section {
-                    PlaylistPlayAllButton(resolved: resolved)
-                }
-            }
+            // Not in a section: a Mac would add an empty row as its header, as
+            // high as the title bar.
+            if !resolved.isEmpty { PlaylistPlayAllButton(resolved: resolved) }
 
             Section {
                 ForEach(items) { item in

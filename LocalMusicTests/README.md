@@ -31,7 +31,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `VaultFixtures.swift` | `TestFolder` (vaults for several devices that share a sync folder), secrets and iCloud in memory, pairing |
 | `SampleLibrary.swift` | songs with artwork and lyrics, and playlists, for pictures of the app |
 | `ScreenTests.swift` | the screens on iPhone and iPad, in pictures |
-| `WindowTests.swift` | the windows on a Mac, wide and narrow, in pictures; the first import |
+| `WindowTests.swift` | the windows on a Mac, wide and narrow, in pictures; the first import; a window that changes its size |
 | `WindowTextTests.swift` | texts with numbers, and the sync status in the sidebar |
 | `WAV.swift` | makes playable audio files, also for the UI test |
 | `MusicVaultTests.swift` | songs, artwork, lyrics and playlists in SyncKit; merging between two devices |

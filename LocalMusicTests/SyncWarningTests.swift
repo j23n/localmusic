@@ -25,6 +25,21 @@ struct SyncWarningTests {
         #expect(SyncWarning.all(in: report, recoveryCodeChanged: false, since: [:], now: now) == [.tooLarge(count: 1)])
     }
 
+    @Test func manyReturnedSongs_shareAWarning() throws {
+        func item(_ kind: String, _ name: String, _ device: String) throws -> SyncWarning.Returned {
+            SyncWarning.Returned(id: try #require(EntityID(kind: kind, name: name.lowercased())), name: name, device: device)
+        }
+        func names(_ warnings: [SyncWarning]) -> [[String]] {
+            warnings.compactMap { if case .returned(_, let names, _) = $0 { names } else { nil } }
+        }
+        let few = try [item("track", "B", "pad"), item("track", "A", "pad"), item("playlist", "Mix", "pad")]
+        #expect(names(SyncWarning.ofReturned(few)) == [["Mix"], ["A"], ["B"]])
+        let many = try few + [item("track", "D", "pad"), item("track", "C", "pad"), item("track", "E", "mac")]
+        #expect(names(SyncWarning.ofReturned(many)) == [["Mix"], ["E"], ["A", "B", "C", "D"]])
+        let warning = try #require(SyncWarning.ofReturned(many).last)
+        #expect(SyncMessage.text(for: warning, device: "Pad") == "“A” and 3 more songs were deleted, but “Pad” added them again.")
+    }
+
     @Test func trouble_showsOnlyWhenItLasts() {
         var report = SyncReport()
         report.rejected = ["log/a/1/x"]

@@ -110,6 +110,9 @@ final class LibraryStore {
 
     func playlist(_ id: EntityID) -> Playlist? { playlists.first { $0.id == id } }
 
+    /// What a song or playlist is called, or `nil` when it isn't there.
+    func name(of id: EntityID) -> String? { track(id)?.title ?? playlist(id)?.name }
+
     func isOnDevice(_ track: Track) -> Bool { !blobsElsewhere.contains(track.audio) }
 
     func lyrics(for track: Track) async -> TrackLyrics? {
@@ -256,7 +259,10 @@ final class LibraryStore {
     }
 
     func deletePlaylists(at offsets: IndexSet) {
-        let ids = offsets.map { playlists[$0].id }
+        deletePlaylists(Set(offsets.map { playlists[$0].id }))
+    }
+
+    func deletePlaylists(_ ids: Set<EntityID>) {
         playlists.removeAll { ids.contains($0.id) }
         save { vault in for id in ids { try await vault.deletePlaylist(id) } }
     }

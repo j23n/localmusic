@@ -112,6 +112,66 @@ struct WindowTests {
         try await show(AppWindow(app: app) { _ in }, app, "playlist-narrow", size: size)
     }
 
+    /// A window that becomes narrow shows the same page, and its lists start
+    /// where they do in a window that opens narrow, right below the title.
+    @Test func resizing() async throws {
+        let folder = try TestFolder(), app = try await app(folder), narrow = CGSize(width: 420, height: 720)
+        let playlist = AppModel.Page.playlist(try #require(app.library.playlists.first).id)
+        var expected: [AppModel.Page: CGFloat] = [:]
+        for page in [playlist, .library] {
+            app.page = page
+            let window = open(app, size: narrow)
+            defer { window.close() }
+            try await Task.sleep(for: .seconds(1))
+            expected[page] = try listEnd(in: window)
+        }
+
+        app.page = playlist
+        let window = open(app, size: Self.large)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        window.setContentSize(narrow)
+        try await Task.sleep(for: .seconds(1))
+        #expect(app.page == playlist)
+        for page in [playlist, .library, playlist] {
+            app.page = page
+            try await Task.sleep(for: .seconds(1))
+            #expect(try listEnd(in: window) == expected[page])
+        }
+        window.setContentSize(Self.large)
+        try await Task.sleep(for: .seconds(1))
+        #expect(app.page == playlist)
+    }
+
+    private func open(_ app: AppModel, size: CGSize) -> NSWindow {
+        let window = NSWindow(
+            contentRect: CGRect(origin: CGPoint(x: 60, y: 60), size: size),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let controller = NSHostingController(rootView: AppWindow(app: app) { _ in }
+            .environment(app).environment(app.library).environment(app.player).environment(app.sync))
+        controller.sceneBridgingOptions = .all
+        window.contentViewController = controller
+        window.setContentSize(size)
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    /// Where the last row of the page's list ends, from the top of the window.
+    /// An empty row above the others moves it down.
+    private func listEnd(in window: NSWindow) throws -> CGFloat {
+        func tables(in view: NSView) -> [NSTableView] {
+            if view.isHiddenOrHasHiddenAncestor { return [] }
+            if let table = view as? NSTableView { return [table] }
+            return view.subviews.flatMap(tables)
+        }
+        let content = try #require(window.contentView)
+        let table = try #require(tables(in: content).max { $0.frame.width < $1.frame.width })
+        try #require(table.numberOfRows > 0)
+        return content.frame.height - table.convert(table.rect(ofRow: table.numberOfRows - 1), to: nil).minY
+    }
+
     @Test func playlist() async throws {
         let folder = try TestFolder(), app = try await app(folder)
         app.page = .playlist(try #require(app.library.playlists.first).id)
@@ -136,13 +196,16 @@ struct WindowTests {
     }
 
     @Test func settings() async throws {
-        let folder = try TestFolder(), app = try await app(folder)
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
+        let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
         let size = CGSize(width: 560, height: 620)
         try await show(SettingsView(), app, "settings-sync-off", size: size)
         let engine = try #require(app.sync.engine)
         try await engine.start(savedCode: RecoveryCode())
         await app.sync.refresh()
         try await show(SettingsView(), app, "settings-sync", size: size)
+        try await sample.returnPlaylist(folder)
+        try await show(SettingsView(), app, "settings-returned", size: size)
         app.settingsTab = .library
         try await show(SettingsView(), app, "settings-library", size: size)
         app.settingsTab = .about
