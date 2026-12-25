@@ -131,10 +131,10 @@ private struct SyncStatusView: View {
                             .foregroundStyle(status.kind == .trouble ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(status.title).fontWeight(.medium)
-                            Text(status.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            Text(status.title).fontWeight(.medium).lineLimit(2)
+                            // Why something waits, in a narrow sidebar.
+                            Text(status.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(4)
                         }
-                        .lineLimit(2)
                         Spacer(minLength: 0)
                     }
                     .contentShape(.rect)
