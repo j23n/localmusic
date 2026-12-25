@@ -23,7 +23,7 @@ packages:
   # change.
   SyncKit:
     url: https://github.com/j23n/synckit
-    revision: 04494dac7281b1d5b22905a7eb9eae231235ac95
+    revision: d256df7776f861ead257b9488229593c62f5d9e7
   # SyncKit's own version. Songs and playlists are read and edited with it.
   Automerge:
     url: https://github.com/automerge/automerge-swift
@@ -39,6 +39,9 @@ targets:
       - LocalMusic
     dependencies:
       - package: SyncKit
+        product: SyncKit
+      - package: SyncKit
+        product: SyncKitUI
       - package: Automerge
       # A Mac's sandbox lets an app reach iCloud only when the app itself links
       # this.
@@ -49,7 +52,13 @@ targets:
         MARKETING_VERSION: "1.0.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
+        # Not for the simulator: its builds aren't signed for iCloud, and
+        # `CloudAccess` then leaves it out.
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": LocalMusic/LocalMusic-iOS.entitlements
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": LocalMusic/LocalMusic.entitlements
+        # A Mac's sandbox looks for CloudKit in the app's main executable. A
+        # debug library would hold it instead.
+        "ENABLE_DEBUG_DYLIB[sdk=macosx*]": NO
         "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": YES
         "LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]": "$(inherited) @executable_path/Frameworks"
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks"

@@ -7,7 +7,7 @@ struct AppCommands: Commands {
     let app: AppModel
     @Environment(\.openURL) private var openURL
 
-    private var isReady: Bool { app.library.status == .ready }
+    private var isReady: Bool { app.library.status.isReady }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -15,7 +15,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n")
                 .disabled(!isReady)
             Divider()
-            Button("Import a Folder…") { app.isPickingImport = true }
+            Button("Import Music…") { app.isPickingImport = true }
                 .keyboardShortcut("o")
                 .disabled(!isReady || app.library.isImporting)
             Button("Export Library…") { app.pendingExport = AppModel.Export(tracks: app.library.tracks, playlists: app.library.playlists) }
@@ -23,7 +23,7 @@ struct AppCommands: Commands {
             Divider()
             Button("Sync Now") { Task { await app.sync.sync() } }
                 .keyboardShortcut("r")
-                .disabled(app.sync.phase == .off || app.sync.isSyncing)
+                .disabled(!app.sync.isOn || app.sync.isSyncing)
         }
 
         CommandGroup(before: .sidebar) {

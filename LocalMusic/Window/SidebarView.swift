@@ -1,5 +1,6 @@
 import SwiftUI
 import SyncKit
+import SyncKitUI
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var app
@@ -86,6 +87,17 @@ private struct PlaylistRow: View {
     }
 }
 
+private extension SidebarStatus {
+    init(_ headline: SyncHeadline) {
+        let kind: Kind = switch headline.kind {
+        case .good: .done
+        case .busy: .busy
+        case .waits: .waiting
+        }
+        self.init(headline.title, headline.detail ?? "Through your iCloud", kind)
+    }
+}
+
 private struct SyncStatusView: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryStore.self) private var library
@@ -94,8 +106,7 @@ private struct SyncStatusView: View {
     private var status: SidebarStatus {
         SidebarStatus(.init(
             importProgress: library.importProgress, isImporting: library.isImporting, exportProgress: app.exportProgress,
-            phase: sync.phase, isSyncing: sync.isSyncing, devices: sync.devices.count, warnings: sync.warnings.count,
-            problem: sync.problem, uploadsLeft: sync.uploadsLeft, downloadsLeft: sync.downloadsLeft
+            sync: sync.headline.map(SidebarStatus.init), questions: sync.questions
         ))
     }
 
@@ -104,7 +115,7 @@ private struct SyncStatusView: View {
         case .off: "icloud.slash"
         case .busy: "icloud"
         case .done: "checkmark.icloud"
-        case .trouble: "exclamationmark.icloud"
+        case .waiting, .trouble: "exclamationmark.icloud"
         }
     }
 
@@ -120,10 +131,10 @@ private struct SyncStatusView: View {
                             .foregroundStyle(status.kind == .trouble ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(status.title).fontWeight(.medium)
-                            Text(status.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            Text(status.title).fontWeight(.medium).lineLimit(2)
+                            // Why something waits, in a narrow sidebar.
+                            Text(status.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(4)
                         }
-                        .lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .contentShape(.rect)
@@ -145,7 +156,7 @@ private struct SyncStatusView: View {
         } else if app.exportProgress != nil {
             Button("Stop Exporting", systemImage: "xmark.circle.fill") { app.cancelExport() }
                 .modifier(SidebarButton())
-        } else if sync.phase == .on || sync.phase == .catchingUp {
+        } else if sync.isOn {
             Button("Sync Now", systemImage: "arrow.clockwise") { Task { await sync.sync() } }
                 .modifier(SidebarButton())
                 .disabled(sync.isSyncing)

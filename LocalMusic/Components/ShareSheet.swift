@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import SyncKitUI
 
 /// The system's share sheet for a file that has to be made first.
 @MainActor
@@ -27,7 +28,7 @@ extension LibraryStore {
         do {
             ShareSheet.present(items: [try await SharedSong.export(track, from: engine)])
         } catch {
-            errorMessage = SyncMessage.text(for: error)
+            errorMessage = SyncText.localMusic.text(for: error)
         }
     }
 }
