@@ -22,4 +22,4 @@ The library is [SyncKit](https://github.com/j23n/synckit)'s: Automerge documents
 
 ## What the app asks
 
-SyncKit's own screens ask everything about sync (its README, "The screens"). LocalMusic adds one choice to them: whether every song is kept on this device, or only downloaded when it's played. Artwork is always fetched.
+SyncKit's own screens ask everything about sync (its README, "The screens"). LocalMusic adds one choice to them: whether every song is kept on this device, or only downloaded when it's played. Artwork is always fetched. Turning sync off fetches every song first, whatever that choice is.

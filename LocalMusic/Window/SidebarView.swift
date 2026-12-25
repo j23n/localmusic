@@ -1,5 +1,6 @@
 import SwiftUI
 import SyncKit
+import SyncKitUI
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var app
@@ -86,6 +87,17 @@ private struct PlaylistRow: View {
     }
 }
 
+private extension SidebarStatus {
+    init(_ headline: SyncHeadline) {
+        let kind: Kind = switch headline.kind {
+        case .good: .done
+        case .busy: .busy
+        case .waits: .waiting
+        }
+        self.init(headline.title, headline.detail ?? "Through your iCloud", kind)
+    }
+}
+
 private struct SyncStatusView: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryStore.self) private var library
@@ -94,7 +106,7 @@ private struct SyncStatusView: View {
     private var status: SidebarStatus {
         SidebarStatus(.init(
             importProgress: library.importProgress, isImporting: library.isImporting, exportProgress: app.exportProgress,
-            isOn: sync.isOn, isGettingLibrary: sync.isGettingLibrary, isSyncing: sync.isSyncing, questions: sync.questions
+            sync: sync.headline.map(SidebarStatus.init), questions: sync.questions
         ))
     }
 
@@ -103,7 +115,7 @@ private struct SyncStatusView: View {
         case .off: "icloud.slash"
         case .busy: "icloud"
         case .done: "checkmark.icloud"
-        case .trouble: "exclamationmark.icloud"
+        case .waiting, .trouble: "exclamationmark.icloud"
         }
     }
 
@@ -122,7 +134,7 @@ private struct SyncStatusView: View {
                             Text(status.title).fontWeight(.medium)
                             Text(status.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
-                        .lineLimit(1)
+                        .lineLimit(2)
                         Spacer(minLength: 0)
                     }
                     .contentShape(.rect)

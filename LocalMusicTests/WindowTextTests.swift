@@ -27,20 +27,21 @@ struct WindowTextTests {
 @MainActor
 struct SidebarStatusTests {
 
+    private static let upToDate = SidebarStatus("Up to date", "Synced just now", .done)
+
     private func status(_ change: (inout SidebarStatus.Input) -> Void) -> SidebarStatus {
         var input = SidebarStatus.Input()
-        input.isOn = true
+        input.sync = Self.upToDate
         change(&input)
         return SidebarStatus(input)
     }
 
     @Test func off() {
-        #expect(status { $0.isOn = false } == SidebarStatus("Only on \(Device.this)", "Sync is off", .off))
+        #expect(status { $0.sync = nil } == SidebarStatus("Only on \(Device.this)", "Sync is off", .off))
     }
 
     @Test func on() {
-        #expect(status { _ in } == SidebarStatus("Sync is on", "Through your iCloud", .done))
-        #expect(status { $0.isSyncing = true }.kind == .busy)
+        #expect(status { _ in } == Self.upToDate)
     }
 
     @Test func importComesBeforeEverything() {
@@ -55,6 +56,6 @@ struct SidebarStatusTests {
     /// Also on a device that another one removed, where sync is off.
     @Test(arguments: [true, false])
     func questionsComeBeforeTheRest(isOn: Bool) {
-        #expect(status { ($0.isOn, $0.isSyncing, $0.questions) = (isOn, true, 1) }.kind == .trouble)
+        #expect(status { ($0.sync, $0.questions) = (isOn ? Self.upToDate : nil, 1) }.kind == .trouble)
     }
 }

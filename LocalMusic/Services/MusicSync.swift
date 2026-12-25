@@ -37,17 +37,16 @@ struct MusicSync: SyncService {
         try await library.reload()
     }
 
-    /// Does what SyncKit's own does, and logs what went wrong.
-    func sync() async throws -> SyncReport {
-        do {
-            let report = try await engine.sync()
-            try await handle(report)
-            return report
-        } catch {
-            if !(error is CancellationError) { Log.sync.error("Sync failed: \(error)") }
-            // Some of it may have been done.
-            if let partial = try? await engine.unhandledChanges() { try? await handle(partial) }
-            throw error
+    func turnOff() async throws {
+        try await engine.turnOff()
+        // Songs that were only in iCloud were fetched before.
+        await library.refreshBlobs()
+    }
+
+    func failed(_ work: SyncWork, _ error: any Error) async {
+        switch work {
+        case .sync: Log.sync.error("Sync failed: \(error)")
+        case .transfer: Log.sync.error("Uploads or downloads failed: \(error)")
         }
     }
 
@@ -55,10 +54,7 @@ struct MusicSync: SyncService {
 
     func transfer() async throws {
         var failure: (any Error)?
-        do { try await engine.uploadBlobs() } catch {
-            Log.sync.error("Upload failed: \(error)")
-            failure = error
-        }
+        do { try await engine.uploadBlobs() } catch { failure = error }
         do { try await download() } catch { failure = failure ?? error }
         await library.refreshBlobs()
         if let failure { throw failure }
@@ -73,10 +69,7 @@ struct MusicSync: SyncService {
         }
         for (index, blob) in wanted.enumerated() {
             try Task.checkCancellation()
-            do { try await engine.download(blob) } catch let error as ObjectStoreError {
-                Log.sync.warning("Downloads stopped: \(error)")
-                throw error
-            } catch {
+            do { try await engine.download(blob) } catch let error as ObjectStoreError { throw error } catch {
                 // The device that has it may still be uploading it.
                 Log.sync.debug("Not downloaded: \(error)")
             }

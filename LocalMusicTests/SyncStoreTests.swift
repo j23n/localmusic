@@ -106,6 +106,30 @@ struct SyncStoreTests {
         #expect(phone.sync.questions == 0)
     }
 
+    /// Songs that were only in iCloud are fetched first, and the library goes
+    /// on without sync.
+    @Test func turningSyncOff_keepsTheLibraryHere() async throws {
+        let folder = try TestFolder(), phone = try await device("Phone", folder), pad = try await device("Pad", folder)
+        pad.sync.keepsAllSongs = false
+        try await folder.addSong("One", to: phone.vault)
+        try await pairUp(phone, pad)
+        let track = try #require(pad.library.tracks.first), service = service(pad)
+        try await phone.vault.engine.uploadBlobs()
+        try await sync(pad)
+        #expect(!pad.library.isOnDevice(track))
+        #expect(pad.sync.headline != nil)
+
+        try await service.fetchEverything()
+        try await service.turnOff()
+        try await sync(pad)
+        #expect(!pad.sync.isOn && pad.sync.headline == nil && pad.sync.questions == 0)
+        #expect(pad.library.isOnDevice(track))
+        pad.library.createPlaylist(name: "Mix")
+        await pad.library._testWaitForEdits()
+        #expect(pad.library.errorMessage == nil)
+        #expect(try await pad.vault.playlists().map(\.name) == ["Mix"])
+    }
+
     // MARK: - What the shared screens ask
 
     @Test func contents_namesWhatIsHere() async throws {

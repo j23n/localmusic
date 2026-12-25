@@ -53,6 +53,8 @@ Xcode's own builds use the container's Development environment, and TestFlight a
 2. Choose **Turn On Sync** above your songs or in **Settings › Sync**, and save the recovery code. The library then syncs through your iCloud.
 3. On each other device, sign in to the same iCloud account and choose **Join Another Device** on the first screen. Scan or type the code that **Add a Device** shows in **Settings › Sync** of the first one. Both then show a number to compare.
 
+**Turn Off Sync**, at the bottom of **Settings › Sync**, first downloads the songs that are only in iCloud, and keeps the whole library on the device.
+
 Earlier versions could sync through a folder, such as one that Syncthing keeps in step. LocalMusic doesn't read that folder any more.
 
 After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.

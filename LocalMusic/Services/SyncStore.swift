@@ -39,6 +39,9 @@ final class SyncStore {
     /// Whether this device just joined, and can't change anything yet.
     var isGettingLibrary: Bool { model?.isGettingLibrary ?? false }
     var isSyncing: Bool { model?.isSyncing ?? false }
+    /// The first line of Settings › Sync, such as `Up to date`. `nil` while
+    /// sync is off.
+    var headline: SyncHeadline? { model?.headline }
     /// How many things in Settings › Sync need the person.
     var questions: Int { model?.badge ?? 0 }
 

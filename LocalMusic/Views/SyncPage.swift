@@ -50,12 +50,9 @@ struct SyncNotices: View {
         if let model = sync.model {
             VStack(spacing: 0) {
                 SyncProgressView(model: model).padding(16)
-                SyncOfferView(model: model).padding(model.offersSync ? 16 : 0)
+                SyncOfferView(model: model).padding(16)
             }
-            // A Mac asks the page for its smallest size. Without a width, the
-            // card's text answers with one word a line, and the page gets
-            // higher than the window.
-            .frame(minWidth: 280, maxWidth: 560)
+            .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
     }

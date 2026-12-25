@@ -218,6 +218,15 @@ struct WindowTests {
         try await show(AppWindow(app: app) { _ in }, app, "offer-narrow", size: CGSize(width: 390, height: 720))
     }
 
+    /// The sidebar says how sync is doing.
+    @Test func synced() async throws {
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac", canSync: true)
+        try await sample.turnOnSync()
+        let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
+        #expect(app.sync.headline != nil)
+        try await show(AppWindow(app: app) { _ in }, app, "synced", size: Self.large)
+    }
+
     /// The offer above the songs leaves the page as high as the window.
     @Test func offerLeavesSongsInTheWindow() async throws {
         let folder = try TestFolder(), app = try await app(folder, canSync: true)

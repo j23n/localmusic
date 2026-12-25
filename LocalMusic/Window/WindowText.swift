@@ -45,7 +45,7 @@ enum ExportText {
 
 /// The two lines about sync at the bottom of the sidebar.
 struct SidebarStatus: Equatable {
-    enum Kind { case off, busy, done, trouble }
+    enum Kind { case off, busy, done, waiting, trouble }
 
     var title: String
     var detail: String
@@ -59,9 +59,8 @@ struct SidebarStatus: Equatable {
         var importProgress: FolderImporter.Progress?
         var isImporting = false
         var exportProgress: LibraryExporter.Progress?
-        var isOn = false
-        var isGettingLibrary = false
-        var isSyncing = false
+        /// What SyncKit says about sync. `nil` while it's off.
+        var sync: SidebarStatus?
         /// How many things in Settings › Sync need the person.
         var questions = 0
     }
@@ -76,10 +75,8 @@ struct SidebarStatus: Equatable {
             self.init("Exporting", "\(progress.completed) of \(WindowText.count(progress.total, "song"))", .busy)
         } else if input.questions > 0 {
             self.init("Sync needs attention", "Open Settings to see why", .trouble)
-        } else if input.isGettingLibrary {
-            self.init("Getting your library", "This can take a while", .busy)
-        } else if input.isOn {
-            self.init(input.isSyncing ? "Syncing…" : "Sync is on", "Through your iCloud", input.isSyncing ? .busy : .done)
+        } else if let sync = input.sync {
+            self = sync
         } else {
             self.init("Only on \(Device.this)", "Sync is off", .off)
         }
