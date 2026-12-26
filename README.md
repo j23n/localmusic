@@ -7,6 +7,7 @@ A music player for your own audio files on iPhone, iPad and Mac. Import a folder
 ## Features
 
 - **Your files** — import a folder; its subfolders come along, and importing it again adds only what's new
+- **Purchases** — on a Mac, songs you buy in the iTunes Store are copied into the library by themselves
 - **Sync** — songs, playlists and artwork on all your devices, through your iCloud
 - **Private** — everything is encrypted on the device and wherever it syncs; only your devices can read it
 - **Space** — keep every song on the device, or download songs when you play them
@@ -62,6 +63,15 @@ Earlier versions could sync through a folder, such as one that Syncthing keeps i
 
 After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.
 
+### Songs from the iTunes Store
+
+On a Mac, turn on **Copy iTunes Store purchases** in **Settings › Library**, and choose the folder where the Music app keeps its files, usually `Music` in your home folder. LocalMusic copies the songs you bought, and then new ones while it's open. Sync brings them to your other devices.
+
+- The Music app has to download a purchase first. LocalMusic only reads its files.
+- A song counts as bought when the store wrote the buyer's account or the purchase date into it. Songs from an Apple Music subscription are protected, and are left out.
+- Each purchase is copied once. When you delete it in LocalMusic, it stays deleted, and **Import Music** brings it back.
+- If you have several Macs, turn this on on one of them. A purchase that two Macs download may not be the same file on both, and would then be in the library twice.
+
 ## What leaves the device
 
 - **Sync**, once you turn it on: your encrypted library, to your iCloud.
@@ -89,6 +99,7 @@ flowchart LR
 | `MusicVault` | What a song and a playlist look like in SyncKit; every read and edit |
 | `LibraryStore` | The library as the views show it; edits, search, sorting, import |
 | `FolderImporter`, `MetadataLoader` | Copy a folder's songs and playlists into the library; read tags, lyrics and playlist files |
+| `PurchaseStore`, `Purchase`, `FolderWatcher` | On a Mac, find songs bought in the iTunes Store in the Music app's folder, and copy new ones |
 | `LibraryExporter` | Writes songs and playlists to a folder as ordinary files |
 | `SyncStore`, `MusicSync` | Connect the library to SyncKit's sync and its screens; send and fetch songs |
 | `SyncPlace`, `CloudAccess` | iCloud, or nothing in a build that isn't signed for it; the keys |

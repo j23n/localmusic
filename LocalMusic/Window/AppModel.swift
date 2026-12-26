@@ -36,6 +36,9 @@ final class AppModel {
     let library: LibraryStore
     let sync: SyncStore
     let recognizer: SongRecognizer
+    #if os(macOS)
+    let purchases: PurchaseStore
+    #endif
 
     var page: Page? = .library {
         didSet {
@@ -71,11 +74,19 @@ final class AppModel {
 
     /// - Parameter listener: what stands in for the microphone and Shazam in
     ///   tests.
+    #if os(macOS)
+    init(player: AudioPlayerManager = AudioPlayerManager(), library: LibraryStore = LibraryStore(), sync: SyncStore = SyncStore(),
+         purchases: PurchaseStore = PurchaseStore(), listener: SongListener = .shazam) {
+        (self.player, self.library, self.sync, self.purchases) = (player, library, sync, purchases)
+        recognizer = SongRecognizer(player: player, listener: listener)
+    }
+    #else
     init(player: AudioPlayerManager = AudioPlayerManager(), library: LibraryStore = LibraryStore(), sync: SyncStore = SyncStore(),
          listener: SongListener = .shazam) {
         (self.player, self.library, self.sync) = (player, library, sync)
         recognizer = SongRecognizer(player: player, listener: listener)
     }
+    #endif
 
     func createPlaylist(name: String) {
         if let playlist = library.createPlaylist(name: name) {

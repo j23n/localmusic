@@ -16,7 +16,7 @@ extension View {
     ///
     /// It belongs to a view of its own, because a view can have only one.
     func folderPicker(
-        isPresented: Binding<Bool>, message: String, button: String, onPick: @escaping (URL) -> Void
+        isPresented: Binding<Bool>, message: String, button: String, startsAt start: URL? = nil, onPick: @escaping (URL) -> Void
     ) -> some View {
         background {
             Color.clear
@@ -28,6 +28,7 @@ extension View {
                 }
                 .fileDialogMessage(Text(message))
                 .fileDialogConfirmationLabel(Text(button))
+                .fileDialogDefaultDirectory(start)
         }
     }
 }
