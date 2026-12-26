@@ -279,6 +279,18 @@ struct WindowTests {
         return purchases
     }
 
+    @Test func recognize() async throws {
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
+        for (name, listener) in try [
+            ("recognize-listening", SampleLibrary.endlessListener), ("recognize-found", SampleLibrary.listener()),
+            ("recognize-no-match", SampleLibrary.listener(.noMatch)), ("recognize-no-microphone", SampleLibrary.listener(mayRecord: false)),
+            ("recognize-failed", SampleLibrary.listener(.failed))
+        ] {
+            let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync, listener: listener)
+            try await showSheet(RecognizeView(), app, name)
+        }
+    }
+
     @Test func sheets() async throws {
         let folder = try TestFolder(), app = try await app(folder)
         try await showSheet(AddTracksSheet(id: try #require(app.library.playlists.first).id), app, "sheet-add-tracks")

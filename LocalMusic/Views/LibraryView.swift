@@ -22,6 +22,7 @@ struct LibraryView: View {
             .refreshable { await sync.sync() }
             .navigationTitle("Library")
             .toolbar {
+                ToolbarItem(placement: .primaryAction) { RecognizeButton().labelStyle(.iconOnly) }
                 if !library.isEmpty { ToolbarItem(placement: .primaryAction) { sortMenu } }
                 ToolbarItem(placement: .primaryAction) { SettingsButton() }
             }
@@ -43,6 +44,8 @@ struct LibraryView: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
         }
+        // Without its arrow, all three buttons fit into a Mac's narrow window.
+        .menuIndicator(.hidden)
         .accessibilityLabel("Sort")
     }
 

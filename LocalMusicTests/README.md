@@ -46,6 +46,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `SongAssetLoaderTests.swift` | AVFoundation decoding and playing the encrypted copy |
 | `LibraryExporterTests.swift` | exported files and playlists, and songs that are on another device |
 | `ArtworkCacheTests.swift` | memory cache, scaling, missing pictures |
+| `SongRecognizerTests.swift` | what each of Shazam's answers shows, the microphone, pausing the player, finding the song in the library |
 | `PlaybackQueueTests.swift` | Queue/shuffle/repeat state machine; `Action` dispatch |
 | `PlaylistDropTests.swift` | dropping songs on a playlist, and sorting by column |
 | `TrackTests.swift` | `RepeatMode` raw values, `TrackLyrics` Codable |
@@ -59,6 +60,7 @@ These keep the production code testable. Don't remove without a replacement.
 - `LibraryStore.open(_:)` takes a closure that makes the vault. Tests give one with secrets in memory, so that they never touch the real library.
 - `SyncStore.init(place:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject a folder in place of iCloud and a private `UserDefaults` suite. Windows get that suite with `defaultAppStorage`.
 - `PurchaseStore.init(bookmark:defaults:settlingTime:)` — tests give a private `UserDefaults` suite, and don't wait until a file counts as finished.
+- `SongListener` stands between the app and the microphone, Shazam and the covers. `AppModel` and `SongRecognizer` take one.
 - `ArtworkCache.init(data:)` — tests give the image data.
 - `LibraryStore._testSeedTracks` / `_testWaitForApply` / `_testWaitForEdits` — `#if DEBUG` only.
 - `SyncedLyricsView.activeIndex(in:at:)` — static helper so tests don't need a `View`.
@@ -67,6 +69,7 @@ These keep the production code testable. Don't remove without a replacement.
 
 - iCloud with a real account, and the Keychain of a real device.
 - Two devices with the real app. `SyncStoreTests` does it without the views. SyncKit tests the steps and the cards of its screens.
+- Shazam and the microphone. They need a signed app, a real device and a person.
 - The system's folder picker, which XCUITest can't drive. In debug builds, the app takes folders from the environment instead (`UITest`).
 - A song that was really bought in the iTunes Store, and one from an Apple Music subscription. `PurchaseStoreTests` makes files with the store's tags.
 - Import of tagged MP3/M4A files. The importer's tests use plain WAV files, which have no tags.
