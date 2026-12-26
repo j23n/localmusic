@@ -21,7 +21,7 @@ struct SettingsView: View {
     private var content: some View {
         @Bindable var app = app
         return TabView(selection: $app.settingsTab) {
-            Tab("Sync", systemImage: "icloud", value: AppModel.SettingsPart.sync) { SyncView() }
+            Tab("Sync", systemImage: "icloud", value: AppModel.SettingsPart.sync) { SyncPage() }
             Tab("Library", systemImage: "music.note.list", value: AppModel.SettingsPart.library) {
                 Form { LibrarySettings() }
             }
@@ -37,7 +37,7 @@ struct SettingsView: View {
     /// What the tab usually needs. Its form scrolls when it needs more.
     private var height: CGFloat {
         switch app.settingsTab {
-        case .sync: sync.phase == .off || sync.phase == .removed ? 330 : 480
+        case .sync: 600
         case .about: 410
         case .library, .all: 370
         }
@@ -47,22 +47,22 @@ struct SettingsView: View {
         NavigationStack {
             Group {
                 if part == .sync {
-                    SyncView()
+                    SyncPage().inlineTitle()
                 } else {
                     Form {
                         Section {
                             NavigationLink {
-                                SyncView()
+                                SyncPage().inlineTitle()
                             } label: {
                                 LabeledContent {
                                     Text(syncStatus)
                                 } label: {
-                                    Label("Sync", systemImage: sync.warnings.isEmpty ? "icloud" : "exclamationmark.icloud")
+                                    Label("Sync", systemImage: sync.questions == 0 ? "icloud" : "exclamationmark.icloud")
                                 }
                             }
                             .accessibilityIdentifier("sync")
                         } footer: {
-                            if sync.phase == .off {
+                            if !sync.isOn {
                                 Text("Your library is only on \(Device.this) and isn't in its backups. Turn on sync, or keep the files you imported.")
                             }
                         }
@@ -80,12 +80,7 @@ struct SettingsView: View {
     }
 
     private var syncStatus: String {
-        switch sync.phase {
-        case .off: "Off"
-        case .catchingUp: "Catching up"
-        case .on: sync.problem == nil ? "On" : "Not syncing"
-        case .removed: "Removed"
-        }
+        if sync.questions > 0 { "Needs attention" } else if sync.isGettingLibrary { "Getting your library" } else { sync.isOn ? "On" : "Off" }
     }
     #endif
 }
@@ -123,7 +118,7 @@ struct SettingsButton: View {
         SettingsOpener(part: .all) {
             Image(systemName: "gear")
                 .overlay(alignment: .topTrailing) {
-                    if !sync.warnings.isEmpty || isCrashReportingOn && crashes.hasPendingCrash {
+                    if sync.questions > 0 || isCrashReportingOn && crashes.hasPendingCrash {
                         Circle()
                             .fill(Color.red)
                             .frame(width: 8, height: 8)
@@ -141,37 +136,20 @@ struct SettingsButton: View {
 private struct LibrarySettings: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryStore.self) private var library
-    @Environment(SyncStore.self) private var sync
     @State private var isPickingImport = false
     @State private var export: AppModel.Export?
-    @State private var isRemovingDownloads = false
 
     var body: some View {
-        songs.disabled(library.status != .ready)
-        transfers.disabled(library.status != .ready)
+        songs.disabled(!library.status.isReady)
+        transfers.disabled(!library.status.isReady)
     }
 
     private var songs: some View {
-        @Bindable var sync = sync
         let here = library.tracks.count { library.isOnDevice($0) }
         return Section("Songs") {
             LabeledContent {} label: {
                 Text(WindowText.count(library.tracks.count, "song") + ", " + WindowText.count(library.playlists.count, "playlist"))
                 Text(here == library.tracks.count ? "All of them are on \(Device.this)" : WindowText.count(here, "song") + " on \(Device.this)")
-            }
-            Toggle(isOn: $sync.keepsAllSongs) {
-                Text("Keep every song on \(Device.this)")
-                Text("When off, songs from other devices download when you play them.")
-            }
-            if !sync.keepsAllSongs, sync.phase == .on {
-                ActionRow("Downloaded songs", "Songs that haven't synced yet stay on \(Device.this).", button: "Remove Downloads") {
-                    isRemovingDownloads = true
-                    Task {
-                        await sync.removeDownloads(of: library.tracks)
-                        isRemovingDownloads = false
-                    }
-                }
-                .disabled(isRemovingDownloads)
             }
         }
     }
@@ -179,7 +157,7 @@ private struct LibrarySettings: View {
     private var transfers: some View {
         Section {
             Group {
-                ActionRow("Import a folder", "Copies its songs and .m3u, .m3u8, and .pls playlists.", button: "Import a Folder", asksMore: true) {
+                ActionRow("Import music", "Copies a folder's songs and .m3u, .m3u8, and .pls playlists.", button: "Import Music", asksMore: true) {
                     isPickingImport = true
                 }
                 .importPicker(isPresented: $isPickingImport)

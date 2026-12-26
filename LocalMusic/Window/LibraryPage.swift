@@ -14,6 +14,41 @@ struct LibraryPage: View {
 
     var body: some View {
         @Bindable var library = library
+        Group {
+            if library.isEmpty {
+                EmptyLibraryView()
+            } else {
+                VStack(spacing: 0) {
+                    SyncNotices()
+                    table
+                }
+            }
+        }
+        .navigationTitle("Library")
+        #if os(iOS)
+        .toolbarTitleDisplayMode(.inlineLarge)
+        #endif
+        .navigationSubtitle(WindowText.count(library.displayTracks.count, "track"))
+        .searchable(text: $library.searchText, prompt: "Title, artist, or album")
+        .toolbar {
+            ToolbarItem {
+                Button("Import…", systemImage: "square.and.arrow.down") { app.isPickingImport = true }
+                    .labelStyle(.titleAndIcon)
+                    .disabled(library.isImporting)
+                    .help("Import a folder with audio files")
+            }
+        }
+        .onAppear { order = [Self.comparator(for: library.sortOption)] }
+        .onChange(of: order) { _, new in
+            guard let first = new.first else { return }
+            let option = Self.option(for: first)
+            if library.sortOption != option { library.sortOption = option }
+        }
+        .onDisappear { library.searchText = "" }
+    }
+
+    @ViewBuilder
+    private var table: some View {
         let tracks = tracks
         Table(of: Track.self, selection: $selection, sortOrder: $order) {
             TableColumn("Title", value: \.title) { track in
@@ -46,27 +81,6 @@ struct LibraryPage: View {
                 ContentUnavailableView.search(text: library.searchText)
             }
         }
-        .navigationTitle("Library")
-        #if os(iOS)
-        .toolbarTitleDisplayMode(.inlineLarge)
-        #endif
-        .navigationSubtitle(WindowText.count(tracks.count, "track"))
-        .searchable(text: $library.searchText, prompt: "Title, artist, or album")
-        .toolbar {
-            ToolbarItem {
-                Button("Import…", systemImage: "square.and.arrow.down") { app.isPickingImport = true }
-                    .labelStyle(.titleAndIcon)
-                    .disabled(library.isImporting)
-                    .help("Import a folder with audio files")
-            }
-        }
-        .onAppear { order = [Self.comparator(for: library.sortOption)] }
-        .onChange(of: order) { _, new in
-            guard let first = new.first else { return }
-            let option = Self.option(for: first)
-            if library.sortOption != option { library.sortOption = option }
-        }
-        .onDisappear { library.searchText = "" }
     }
 
     private func play(_ track: Track, in tracks: [Track]) {

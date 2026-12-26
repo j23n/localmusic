@@ -21,6 +21,10 @@ final class LocalMusicUITests: XCTestCase {
             "UITEST_STARTS_OVER": "1", "UITEST_MUSIC_FOLDER": music.path, "UITEST_SYNC_FOLDER": shared.path
         ]
         app.launch()
+        waitFor(app.buttons["Get Started"].firstMatch)
+        keepScreenshot("0 First Launch")
+        app.buttons["Get Started"].firstMatch.tap()
+        waitFor(app.buttons["Import Music…"].firstMatch).tap()
         let alert = app.alerts["Import Finished"].firstMatch
         waitFor(alert)
         alert.buttons["OK"].firstMatch.tap()
@@ -41,9 +45,8 @@ final class LocalMusicUITests: XCTestCase {
         waitForWidth { $0.width < $0.height }
 
         openTab("Library")
-        try turnOnSync()
+        turnOnSync()
         let files = try waitForUpload(to: shared, atLeast: 2 * audio.count)
-        keepScreenshot("4 Sync")
         for file in files {
             XCTAssertNil(try Data(contentsOf: file).range(of: Data("First Song".utf8)), "\(file.lastPathComponent) is readable")
         }
@@ -73,22 +76,32 @@ final class LocalMusicUITests: XCTestCase {
         waitFor(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "0:(0[2-9]|1[0-9])")).firstMatch)
     }
 
-    private func turnOnSync() throws {
-        waitFor(app.buttons["Settings"].firstMatch).tap()
-        waitFor(app.descendants(matching: .any)["sync"].firstMatch).tap()
-        waitFor(app.buttons["Turn On Sync"].firstMatch).tap()
-        let isSaved = app.switches["I've saved this code"].firstMatch
+    /// Turns on sync where the library offers it, and looks at its page.
+    private func turnOnSync() {
+        let offer = waitFor(app.buttons["Turn On Sync"].firstMatch)
+        keepScreenshot("3 Offer")
+        offer.tap()
+        let isSaved = app.switches["I’ve saved this code"].firstMatch
         waitFor(isSaved)
         scroll(to: isSaved)
-        keepScreenshot("3 Recovery Code")
         // The middle of the row isn't part of the switch.
         isSaved.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        let start = app.buttons["goOn"].firstMatch
-        scroll(to: start)
-        XCTAssertTrue(start.isEnabled)
-        start.tap()
+        keepScreenshot("3 Recovery Code")
+        let start = app.buttons.matching(NSPredicate(format: "label == 'Turn On Sync' AND isEnabled == true")).allElementsBoundByIndex.last { $0.isHittable }
+        XCTAssertNotNil(start)
+        start?.tap()
+        XCTAssertTrue(isSaved.waitForNonExistence(timeout: 30))
+        // The offer is gone, and nothing else on the page says so.
+        XCTAssertTrue(app.buttons["Not Now"].firstMatch.waitForNonExistence(timeout: 10))
+
+        waitFor(app.buttons["Settings"].firstMatch).tap()
+        waitFor(app.descendants(matching: .any)["sync"].firstMatch).tap()
         waitFor(app.buttons["Sync Now"].firstMatch)
-        waitFor(app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Last synced'")).firstMatch)
+        waitFor(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Up to date'")).firstMatch)
+        keepScreenshot("4 Sync")
+        waitFor(app.buttons["Add a Device…"].firstMatch).tap()
+        waitFor(app.staticTexts["Scan this on the new device"].firstMatch)
+        keepScreenshot("4 Add a Device")
     }
 
     /// Waits until the sync folder holds that many bytes, and returns its files.
@@ -105,7 +118,7 @@ final class LocalMusicUITests: XCTestCase {
                 found += values.fileSize ?? 0
             }
             if found >= size { return files }
-            _ = app.staticTexts["Files to upload"].waitForNonExistence(timeout: 1)
+            Thread.sleep(forTimeInterval: 1)
         } while Date() < end
         XCTFail("The sync folder holds \(found) bytes in \(files.count) files, not \(size)")
         return files

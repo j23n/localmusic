@@ -2,6 +2,7 @@
 import AppKit
 import SwiftUI
 import SyncKit
+import SyncKitUI
 import Testing
 @testable import LocalMusic
 
@@ -10,9 +11,14 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct WindowTests {
+    /// What the windows remember, apart from the app's own.
+    private let defaults: UserDefaults
+
+    init() throws { defaults = try #require(UserDefaults(suiteName: "WindowTests-\(UUID().uuidString)")) }
+
     /// An app with the sample library.
-    private func app(_ folder: TestFolder) async throws -> AppModel {
-        let sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
+    private func app(_ folder: TestFolder, canSync: Bool = false) async throws -> AppModel {
+        let sample = try await SampleLibrary(folder, deviceName: "Studio Mac", canSync: canSync)
         return AppModel(player: sample.player, library: sample.library, sync: sample.sync)
     }
 
@@ -24,7 +30,7 @@ struct WindowTests {
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
         let controller = NSHostingController(rootView: view
-            .environment(app).environment(app.library).environment(app.player).environment(app.sync))
+            .environment(app).environment(app.library).environment(app.player).environment(app.sync).defaultAppStorage(defaults))
         controller.sceneBridgingOptions = .all
         window.contentViewController = controller
         window.setContentSize(size)
@@ -53,14 +59,20 @@ struct WindowTests {
         try image.representation(using: .png, properties: [:])?.write(to: file)
     }
 
-    /// The first import replaces the welcome screen with the tables, while the
+    /// An app that was started for the first time.
+    private func emptyApp(_ folder: TestFolder) async throws -> AppModel {
+        let vault = try folder.vault(), library = LibraryStore(folderBookmark: FolderBookmark(key: "music", userDefaults: defaults))
+        let app = AppModel(library: library, sync: SyncStore(place: folder.place, defaults: defaults))
+        await library.open { vault }
+        await app.sync.start(library)
+        return app
+    }
+
+    /// The first import replaces the empty page with the tables, while the
     /// window shows an alert.
     @Test func firstImport() async throws {
-        let folder = try TestFolder(), vault = try folder.vault(), suite = "LocalMusicTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let app = AppModel(library: LibraryStore(folderBookmark: FolderBookmark(key: "music", userDefaults: defaults)))
-        await app.library.open { vault }
+        let folder = try TestFolder(), app = try await emptyApp(folder)
+        defaults.set(true, forKey: "hasBegun")
         for pitch in 1...12 { try folder.file("music/Song \(pitch).wav", wav(seconds: 1, pitch: Double(pitch * 100))) }
         try folder.file("music/Mix.m3u8", Data("Song 1.wav\nSong 2.wav\n".utf8))
 
@@ -68,7 +80,7 @@ struct WindowTests {
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: AppWindow(app: app) { _ in }
-            .environment(app).environment(app.library).environment(app.player).environment(app.sync))
+            .environment(app).environment(app.library).environment(app.player).environment(app.sync).defaultAppStorage(defaults))
         window.setContentSize(Self.large)
         window.makeKeyAndOrderFront(nil)
         defer {
@@ -150,7 +162,7 @@ struct WindowTests {
         )
         window.isReleasedWhenClosed = false
         let controller = NSHostingController(rootView: AppWindow(app: app) { _ in }
-            .environment(app).environment(app.library).environment(app.player).environment(app.sync))
+            .environment(app).environment(app.library).environment(app.player).environment(app.sync).defaultAppStorage(defaults))
         controller.sceneBridgingOptions = .all
         window.contentViewController = controller
         window.setContentSize(size)
@@ -189,20 +201,56 @@ struct WindowTests {
         try await show(AppWindow(app: app) { _ in }, app, "now-playing-dark", size: Self.large, isDark: true)
     }
 
-    @Test func welcome() async throws {
-        let folder = try TestFolder(), vault = try folder.vault(), app = AppModel()
-        await app.library.open { vault }
+    /// The first launch, then the empty library.
+    @Test func firstLaunch() async throws {
+        let folder = try TestFolder(), app = try await emptyApp(folder), narrow = CGSize(width: 390, height: 720)
         try await show(AppWindow(app: app) { _ in }, app, "welcome", size: Self.large)
+        try await show(AppWindow(app: app) { _ in }, app, "welcome-narrow", size: narrow)
+        defaults.set(true, forKey: "hasBegun")
+        try await show(AppWindow(app: app) { _ in }, app, "empty", size: Self.large)
+        try await show(AppWindow(app: app) { _ in }, app, "empty-narrow", size: narrow)
+    }
+
+    @Test func offer() async throws {
+        let folder = try TestFolder(), app = try await app(folder, canSync: true)
+        try #require(app.sync.model?.offersSync == true)
+        try await show(AppWindow(app: app) { _ in }, app, "offer", size: Self.large)
+        try await show(AppWindow(app: app) { _ in }, app, "offer-narrow", size: CGSize(width: 390, height: 720))
+    }
+
+    /// The sidebar says how sync is doing.
+    @Test func synced() async throws {
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac", canSync: true)
+        try await sample.turnOnSync()
+        let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
+        #expect(app.sync.headline != nil)
+        try await show(AppWindow(app: app) { _ in }, app, "synced", size: Self.large)
+    }
+
+    /// The offer above the songs leaves the page as high as the window.
+    @Test func offerLeavesSongsInTheWindow() async throws {
+        let folder = try TestFolder(), app = try await app(folder, canSync: true)
+        try #require(app.sync.model?.offersSync == true)
+        let window = open(app, size: Self.large)
+        defer { window.close() }
+        try await Task.sleep(for: .seconds(1))
+        let end = try listEnd(in: window)
+        #expect(end > 200 && end < Self.large.height)
+    }
+
+    @Test func unreadableLibrary() async throws {
+        let app = AppModel(sync: SyncStore(place: .nowhere, defaults: defaults))
+        await app.library.open { throw SyncError.unreadableCopy }
+        #expect(!app.library.status.isReady)
+        try await show(AppWindow(app: app) { _ in }, app, "unreadable", size: Self.large)
     }
 
     @Test func settings() async throws {
-        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac", canSync: true)
         let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
-        let size = CGSize(width: 560, height: 620)
+        let size = CGSize(width: 560, height: 700)
         try await show(SettingsView(), app, "settings-sync-off", size: size)
-        let engine = try #require(app.sync.engine)
-        try await engine.start(savedCode: RecoveryCode())
-        await app.sync.refresh()
+        try await sample.turnOnSync()
         try await show(SettingsView(), app, "settings-sync", size: size)
         try await sample.returnPlaylist(folder)
         try await show(SettingsView(), app, "settings-returned", size: size)
@@ -210,27 +258,14 @@ struct WindowTests {
         try await show(SettingsView(), app, "settings-library", size: size)
         app.settingsTab = .about
         try await show(SettingsView(), app, "settings-about", size: size)
-    }
 
-    @Test func iCloud() async throws {
-        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac", cloud: MemoryCloud())
-        let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
-        let size = CGSize(width: 560, height: 620), engine = try #require(app.sync.engine)
-        try await show(SettingsView(), app, "settings-icloud-off", size: size)
-        try await showSheet(StartSyncView(engine: engine), app, "sheet-start-icloud")
-        try await engine.start(savedCode: RecoveryCode())
-        await app.sync.refresh()
-        try await show(SettingsView(), app, "settings-icloud", size: size)
+        let other = try TestFolder(), unsigned = try await self.app(other)
+        try await show(SettingsView(), unsigned, "settings-without-icloud", size: size)
     }
 
     @Test func sheets() async throws {
         let folder = try TestFolder(), app = try await app(folder)
-        let engine = try #require(app.sync.engine)
-        try await showSheet(StartSyncView(engine: engine), app, "sheet-start")
-        try await showSheet(JoinSyncView(engine: engine, hasLibrary: true), app, "sheet-join")
         try await showSheet(AddTracksSheet(id: try #require(app.library.playlists.first).id), app, "sheet-add-tracks")
-        try await engine.start(savedCode: RecoveryCode())
-        try await showSheet(AddDeviceView(engine: engine), app, "sheet-add-device")
     }
 }
 #endif

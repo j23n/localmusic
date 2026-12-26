@@ -1,4 +1,5 @@
 import SwiftUI
+import SyncKitUI
 
 /// A window of the app. Its width alone decides what it shows: a sidebar,
 /// tables and a player bar, or tabs. That's the same on every device, so a
@@ -12,6 +13,8 @@ struct AppWindow: View {
     @Environment(SyncStore.self) private var sync
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.verticalSizeClass) private var heightClass
+    /// Whether the person got past the first launch.
+    @AppStorage("hasBegun") private var hasBegun = false
     /// `nil` until the window has its size.
     @State private var width: CGFloat?
     @State private var importSummary: String?
@@ -24,7 +27,7 @@ struct AppWindow: View {
         self.onRetry = onRetry
     }
 
-    private var isEmpty: Bool { library.tracks.isEmpty && library.playlists.isEmpty }
+    private var hasContents: Bool { library.status.isReady && !library.isEmpty }
 
     /// An iPhone on its side is wide, but not high enough.
     private var isWide: Bool {
@@ -47,7 +50,7 @@ struct AppWindow: View {
                 Button("Delete", role: .destructive) { library.deleteSongs(Set(songsToDelete.map(\.id))) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(WindowText.deleteMessage(songsToDelete, phase: sync.phase, devices: sync.devices.count))
+                Text(WindowText.deleteMessage(songsToDelete, isSynced: sync.isOn))
             }
             .modifier(TransferAlerts(importSummary: $importSummary))
             .errorAlert(Binding(get: { library.errorMessage }, set: { library.errorMessage = $0 }))
@@ -60,6 +63,8 @@ struct AppWindow: View {
                 // The settings say it themselves.
                 if let new, app.settingsSheet == nil { importSummary = ImportText.summary(new) }
             }
+            // The first launch is over for good then, even if all songs go.
+            .onChange(of: hasContents, initial: true) { if hasContents { hasBegun = true } }
             .onChange(of: library.playlists) { _, _ in
                 app.leaveDeletedPlaylist(for: isWide ? .library : .playlists)
             }
@@ -71,10 +76,19 @@ struct AppWindow: View {
         switch library.status {
         case .opening:
             ProgressView()
-        case .failed(let message, let isUnreadable):
-            LibraryFailedView(message: message, isUnreadable: isUnreadable, onRetry: onRetry)
-        case .ready where isEmpty:
-            WelcomeView()
+        case .failed(let error):
+            SyncOpeningFailureView(app: .localMusic, error: error) {
+                Task { await onRetry(false) }
+            } startAgain: {
+                hasBegun = false
+                Task { await onRetry(true) }
+            }
+        case .ready where !hasBegun && library.isEmpty && !sync.isOn:
+            if let model = sync.model, model.hasStarted {
+                SyncWelcomeView(model: model, icon: Image(.welcomeIcon)) { hasBegun = true }
+            } else {
+                ProgressView()
+            }
         case .ready:
             if width != nil {
                 if isWide { LibraryWindow() } else { MainTabs() }
@@ -124,32 +138,5 @@ private struct NewPlaylistPrompt: ViewModifier {
     private func finish(isCancelled: Bool) {
         if isCancelled { app.newPlaylistSongs = nil } else { app.createPlaylist(name: name) }
         name = ""
-    }
-}
-
-/// What the window shows when the library doesn't open.
-private struct LibraryFailedView: View {
-    let message: String
-    let isUnreadable: Bool
-    let onRetry: (_ startingOver: Bool) async -> Void
-    @State private var isConfirming = false
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("Library Can't Be Opened", systemImage: "lock.trianglebadge.exclamationmark")
-        } description: {
-            Text(message)
-        } actions: {
-            Button("Try Again") { Task { await onRetry(false) } }
-                .buttonStyle(.borderedProminent)
-            if isUnreadable {
-                Button("Start Over…", role: .destructive) { isConfirming = true }
-            }
-        }
-        .confirmationDialog("Delete the copy on \(Device.this)?", isPresented: $isConfirming, titleVisibility: .visible) {
-            Button("Delete and Start Over", role: .destructive) { Task { await onRetry(true) } }
-        } message: {
-            Text("Songs and changes that hadn't synced are lost. Then import your folder again, or add \(Device.this) to your synced library.")
-        }
     }
 }

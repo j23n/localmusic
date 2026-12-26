@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import SyncKit
+import SyncKitUI
 import Testing
 import UIKit
 @testable import LocalMusic
@@ -25,7 +26,7 @@ struct ScreenTests {
         }
         window.overrideUserInterfaceStyle = isDark ? .dark : .light
         window.rootViewController = UIHostingController(rootView: view
-            .environment(sample.library).environment(sample.player).environment(sample.sync))
+            .environment(sample.library).environment(sample.player).environment(sample.sync).defaultAppStorage(sample.defaults))
         window.makeKeyAndVisible()
         defer {
             window.isHidden = true
@@ -135,37 +136,39 @@ struct ScreenTests {
         try await show(sheet, sample, "add-tracks")
     }
 
-    @Test func welcome() async throws {
-        let folder = try TestFolder(), vault = try folder.vault(), library = LibraryStore()
+    /// The first launch, then the empty library.
+    @Test func firstLaunch() async throws {
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)
+        let vault = try folder.vault("Empty"), library = LibraryStore()
+        let sync = SyncStore(place: folder.place, defaults: sample.defaults)
         await library.open { vault }
-        let sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)
-        let app = AppModel(player: sample.player, library: library, sync: sample.sync)
-        try await show(AppWindow(app: app) { _ in }.environment(library), sample, "welcome")
+        await sync.start(library)
+        let app = AppModel(player: sample.player, library: library, sync: sync)
+        let view = AppWindow(app: app) { _ in }.environment(library).environment(sync)
+        try await show(view, sample, "welcome")
+        sample.defaults.set(true, forKey: "hasBegun")
+        try await show(view, sample, "empty")
+        if isPad { try await show(view, sample, "empty-narrow", isNarrow: true) }
+    }
+
+    @Test func offer() async throws {
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model, canSync: true)
+        try #require(sample.sync.model?.offersSync == true)
+        try await show(window(sample), sample, "offer")
+        if isPad { try await show(window(sample), sample, "offer-narrow", isNarrow: true) }
     }
 
     @Test func settings() async throws {
-        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)
-        let engine = try #require(sample.sync.engine)
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model, canSync: true)
+        let page = NavigationStack { SyncPage().inlineTitle() }
         try await show(SettingsView().environment(app(sample)), sample, "settings")
-        try await show(NavigationStack { SyncView() }, sample, "sync-off")
-        try await show(StartSyncView(engine: engine), sample, "sync-start")
-        try await show(JoinSyncView(engine: engine, hasLibrary: true), sample, "sync-join")
-        try await engine.start(savedCode: RecoveryCode())
-        await sample.sync.refresh()
-        try await show(NavigationStack { SyncView() }, sample, "sync-on")
-        try await show(AddDeviceView(engine: engine), sample, "sync-add-device")
+        try await show(page, sample, "sync-off")
+        try await sample.turnOnSync()
+        try await show(page, sample, "sync-on", scrollsToEnd: !isPad)
         try await sample.returnPlaylist(folder)
-        try await show(NavigationStack { SyncView() }, sample, "sync-returned")
-    }
-
-    @Test func iCloud() async throws {
-        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model, cloud: MemoryCloud())
-        let engine = try #require(sample.sync.engine)
-        try await show(NavigationStack { SyncView() }, sample, "icloud-off")
-        try await show(StartSyncView(engine: engine), sample, "icloud-start")
-        try await engine.start(savedCode: RecoveryCode())
-        await sample.sync.refresh()
-        try await show(NavigationStack { SyncView() }, sample, "icloud-on")
+        try await show(page, sample, "sync-returned")
+        let other = try TestFolder(), unsigned = try await SampleLibrary(other, deviceName: UIDevice.current.model)
+        try await show(page, unsigned, "sync-without-icloud")
     }
 }
 #endif

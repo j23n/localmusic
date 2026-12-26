@@ -36,11 +36,7 @@ struct MusicVault: Sendable {
     }
 
     func tracks() async throws -> [Track] {
-        var result: [Track] = []
-        for id in try await engine.entities(kind: Track.kind) {
-            if let track = try await track(id) { result.append(track) }
-        }
-        return result
+        try await engine.readAll(engine.entities(kind: Track.kind)) { try Self.track($0, in: $1) }.compactMap { $0 ?? nil }
     }
 
     /// `nil` when the song was deleted, or its audio wasn't added yet.
@@ -94,11 +90,7 @@ struct MusicVault: Sendable {
     // MARK: - Playlists
 
     func playlists() async throws -> [Playlist] {
-        var result: [Playlist] = []
-        for id in try await engine.entities(kind: Playlist.kind) {
-            if let playlist = try await playlist(id) { result.append(playlist) }
-        }
-        return result
+        try await engine.readAll(engine.entities(kind: Playlist.kind)) { try Self.playlist($0, in: $1) }.compactMap { $0 }
     }
 
     func playlist(_ id: EntityID) async throws -> Playlist? {

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SyncKit
+import SyncKitUI
 
 /// Central store for the user's music library. Shows what `MusicVault` holds:
 /// owns the slim `Track` array, an ID → Track lookup, debounced/filtered
@@ -35,14 +36,13 @@ final class LibraryStore {
         }
     }
 
-    enum Status: Equatable {
+    enum Status {
         case opening
         case ready
         /// The library can't be opened.
-        ///
-        /// - Parameter isUnreadable: its key is gone, so only starting over
-        ///   helps. Otherwise it's worth trying again.
-        case failed(String, isUnreadable: Bool)
+        case failed(any Error)
+
+        var isReady: Bool { if case .ready = self { true } else { false } }
     }
 
     // MARK: - Observed State
@@ -66,6 +66,8 @@ final class LibraryStore {
     private(set) var importSummary: FolderImporter.Summary?
     /// Something that failed and that the person should know about.
     var errorMessage: String?
+
+    var isEmpty: Bool { tracks.isEmpty && playlists.isEmpty }
 
     var searchText: String = "" {
         didSet { scheduleApply() }
@@ -169,7 +171,7 @@ final class LibraryStore {
         } catch {
             vault = nil
             Log.library.error("Couldn't open the library: \(error)")
-            status = .failed(SyncMessage.text(for: error), isUnreadable: error as? SyncError == .unreadableCopy)
+            status = .failed(error)
             return false
         }
     }
@@ -227,7 +229,7 @@ final class LibraryStore {
                 self?.onEdit?()
             } catch {
                 Log.library.error("Couldn't save an edit: \(error)")
-                self?.errorMessage = SyncMessage.text(for: error)
+                self?.errorMessage = SyncText.localMusic.text(for: error)
                 Task { try? await self?.reload() }
             }
         }
@@ -331,10 +333,10 @@ final class LibraryStore {
         } catch is CancellationError {
             Log.library.info("Import cancelled")
         } catch {
-            errorMessage = SyncMessage.text(for: error)
+            errorMessage = SyncText.localMusic.text(for: error)
         }
         // Also what a stopped import added.
-        do { try await reload() } catch { errorMessage = SyncMessage.text(for: error) }
+        do { try await reload() } catch { errorMessage = SyncText.localMusic.text(for: error) }
         onEdit?()
     }
 
