@@ -44,6 +44,8 @@ struct LibraryView: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
         }
+        // Without its arrow, all three buttons fit into a Mac's narrow window.
+        .menuIndicator(.hidden)
         .accessibilityLabel("Sort")
     }
 
