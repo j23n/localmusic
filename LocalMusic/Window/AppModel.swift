@@ -34,6 +34,7 @@ final class AppModel {
     let player: AudioPlayerManager
     let library: LibraryStore
     let sync: SyncStore
+    let recognizer: SongRecognizer
 
     var page: Page? = .library {
         didSet {
@@ -57,6 +58,8 @@ final class AppModel {
     /// The songs the person is asked about before they're deleted.
     var songsToDelete: [Track] = []
     var isPickingImport = false
+    /// Whether the sheet that recognizes songs is open.
+    var isRecognizing = false
     var pendingExport: Export?
     /// Says where the exported songs are.
     var exportSummary: String?
@@ -65,8 +68,12 @@ final class AppModel {
     private(set) var exportProgress: LibraryExporter.Progress?
     @ObservationIgnored private var exportTask: Task<Void, Never>?
 
-    init(player: AudioPlayerManager = AudioPlayerManager(), library: LibraryStore = LibraryStore(), sync: SyncStore = SyncStore()) {
+    /// - Parameter listener: what stands in for the microphone and Shazam in
+    ///   tests.
+    init(player: AudioPlayerManager = AudioPlayerManager(), library: LibraryStore = LibraryStore(), sync: SyncStore = SyncStore(),
+         listener: SongListener = .shazam) {
         (self.player, self.library, self.sync) = (player, library, sync)
+        recognizer = SongRecognizer(player: player, listener: listener)
     }
 
     func createPlaylist(name: String) {

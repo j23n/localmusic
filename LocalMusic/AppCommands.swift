@@ -36,6 +36,9 @@ struct AppCommands: Commands {
 
         CommandMenu("Playback") {
             PlaybackCommands(player: app.player)
+            Divider()
+            Button("Recognize Music…") { app.isRecognizing = true }
+                .disabled(!isReady)
         }
 
         CommandGroup(replacing: .help) {

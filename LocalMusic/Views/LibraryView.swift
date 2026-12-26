@@ -16,6 +16,7 @@ struct LibraryView: View {
                 .refreshable { await sync.sync() }
                 .navigationTitle("Library")
                 .toolbar {
+                    ToolbarItem(placement: .primaryAction) { RecognizeButton().labelStyle(.iconOnly) }
                     ToolbarItem(placement: .primaryAction) { sortMenu }
                     ToolbarItem(placement: .primaryAction) { SettingsButton() }
                 }

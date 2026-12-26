@@ -43,6 +43,8 @@ targets:
       # A Mac's sandbox lets an app reach iCloud only when the app itself links
       # this.
       - sdk: CloudKit.framework
+      # The same goes for Shazam.
+      - sdk: ShazamKit.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.j23n.localmusic.app

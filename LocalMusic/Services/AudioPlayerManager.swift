@@ -79,6 +79,9 @@ final class AudioPlayerManager {
     /// only when the system says we should and we were actually playing.
     @ObservationIgnored private var wasPlaying = false
 
+    /// Whether a song was playing when the app started to listen.
+    @ObservationIgnored private var resumesAfterListening = false
+
     /// Consecutive `.failed` item loads. Reset on `.readyToPlay`. Capped so
     /// a run of broken files (or Repeat One on one broken file) cannot loop.
     @ObservationIgnored private var consecutiveLoadFailures = 0
@@ -356,6 +359,46 @@ final class AudioPlayerManager {
         if let track = currentTrack {
             duration = track.duration
             updateNowPlayingInfo()
+        }
+    }
+
+    // MARK: - Listening
+
+    /// Pauses, and lets the microphone record while other apps go on playing.
+    func startListening() {
+        if isPlaying {
+            resumesAfterListening = true
+            pause()
+        }
+        #if !os(macOS)
+        do {
+            try AVAudioSession.sharedInstance().setCategory(
+                .playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP]
+            )
+        } catch {
+            Log.player.error("Failed to let the microphone record: \(error.localizedDescription)")
+        }
+        activateAudioSession()
+        #endif
+    }
+
+    /// Goes back to playing, if a song was playing before.
+    func stopListening() {
+        #if !os(macOS)
+        if !isPlaying, !resumesAfterListening {
+            // While it's active, the category for playing would stop the audio
+            // of other apps.
+            do {
+                try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            } catch {
+                Log.player.error("Failed to deactivate audio session: \(error.localizedDescription)")
+            }
+        }
+        configureAudioSession()
+        #endif
+        if resumesAfterListening {
+            resumesAfterListening = false
+            play()
         }
     }
 

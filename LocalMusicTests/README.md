@@ -48,6 +48,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `LibraryExporterTests.swift` | exported files and playlists, and songs that are on another device |
 | `KeychainSecretStoreTests.swift` | keeping, changing and removing a secret |
 | `ArtworkCacheTests.swift` | memory cache, scaling, missing pictures |
+| `SongRecognizerTests.swift` | what each of Shazam's answers shows, the microphone, pausing the player, finding the song in the library |
 | `PlaybackQueueTests.swift` | Queue/shuffle/repeat state machine; `Action` dispatch |
 | `PlaylistDropTests.swift` | dropping songs on a playlist, and sorting by column |
 | `TrackTests.swift` | `RepeatMode` raw values, `TrackLyrics` Codable |
@@ -61,6 +62,7 @@ These keep the production code testable. Don't remove without a replacement.
 - `LibraryStore.open(_:)` takes a closure that makes the vault. Tests give one with secrets in memory, so that they never touch the real library.
 - `SyncStore.init(cloud:access:bookmark:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject a store in place of iCloud, local file access and a private `UserDefaults` suite.
 - `JoinSetup` and `OfferSetup` take the interval at which they look for the other device.
+- `SongListener` stands between the app and the microphone, Shazam and the covers. `AppModel` and `SongRecognizer` take one.
 - `ArtworkCache.init(data:)` — tests give the image data.
 - `LibraryStore._testSeedTracks` / `_testWaitForApply` / `_testWaitForEdits` — `#if DEBUG` only.
 - `SyncedLyricsView.activeIndex(in:at:)` — static helper so tests don't need a `View`.
@@ -69,6 +71,7 @@ These keep the production code testable. Don't remove without a replacement.
 
 - iCloud with a real account, a folder that is really in iCloud Drive, and the Keychain of a real device.
 - Two devices with the real app. `SyncStoreTests` and `SyncSetupTests` do it without the views.
+- Shazam and the microphone. They need a signed app, a real device and a person.
 - The system's folder picker, which XCUITest can't drive. In debug builds, `LocalMusicApp` takes folders from the environment instead (`UITest`).
 - Import of tagged MP3/M4A files. The importer's tests use plain WAV files, which have no tags.
 - `LibraryStore.scheduleApply` waits 250 ms before it searches, which makes search tests slow. An injectable interval would help.
