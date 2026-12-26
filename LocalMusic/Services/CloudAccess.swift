@@ -10,9 +10,9 @@ enum CloudAccess {
 
     /// The store in iCloud, or `nil` in a build that wasn't signed for it.
     /// CloudKit stops an app that uses it without the entitlements.
-    static func store() -> (any CloudStore)? {
+    static func store() -> CloudKitObjectStore? {
         guard isAllowed(by: Entitlements.ofThisApp()), let folder = try? LibraryFolder.url() else { return nil }
-        return CloudKitObjectStore(container: container, folder: folder, secrets: KeychainSecretStore())
+        return CloudKitObjectStore(container: container, folder: folder, secrets: KeychainSecretStore.localMusic)
     }
 
     static func isAllowed(by entitlements: [String: Any]) -> Bool {
@@ -20,6 +20,12 @@ enum CloudAccess {
         let containers = entitlements[Entitlements.containers] as? [String] ?? []
         return services.contains("CloudKit") && containers.contains(container)
     }
+}
+
+extension KeychainSecretStore {
+    /// The keys of the library. A Mac build that isn't signed with a profile
+    /// has to work too, such as CI's, and every build must say so.
+    static var localMusic: KeychainSecretStore { KeychainSecretStore(service: "com.j23n.localmusic.synckit", fallsBackToLoginKeychain: true) }
 }
 
 /// What the app may do, as it was signed.

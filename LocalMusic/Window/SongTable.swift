@@ -180,7 +180,7 @@ struct SongMenu: View {
                 Button("Download", systemImage: "icloud.and.arrow.down") { app.download(tracks) }
             }
             // Otherwise the next sync would fetch them again.
-            if sync.phase == .on, !sync.keepsAllSongs, tracks.contains(where: library.isOnDevice) {
+            if sync.isOn, !sync.keepsAllSongs, tracks.contains(where: library.isOnDevice) {
                 Button("Remove Download", systemImage: "xmark.circle") { app.removeDownloads(of: tracks) }
             }
             #if os(iOS)

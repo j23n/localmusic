@@ -1,5 +1,4 @@
 import Foundation
-import SyncKit
 
 /// Texts with numbers.
 @MainActor
@@ -21,9 +20,9 @@ enum WindowText {
         return "Delete \(tracks.count) songs?"
     }
 
-    static func deleteMessage(_ tracks: [Track], phase: SyncEngine.Phase, devices: Int) -> String {
+    static func deleteMessage(_ tracks: [Track], isSynced: Bool) -> String {
         let them = tracks.count == 1 ? "It's" : "They're"
-        let place = phase == .off || devices < 2 ? Device.this : "all \(devices) devices"
+        let place = isSynced ? "all your devices" : Device.this
         return "\(them) removed from \(place) and from every playlist. Files outside LocalMusic aren't touched."
     }
 }
@@ -46,7 +45,7 @@ enum ExportText {
 
 /// The two lines about sync at the bottom of the sidebar.
 struct SidebarStatus: Equatable {
-    enum Kind { case off, busy, done, trouble }
+    enum Kind { case off, busy, done, waiting, trouble }
 
     var title: String
     var detail: String
@@ -60,13 +59,10 @@ struct SidebarStatus: Equatable {
         var importProgress: FolderImporter.Progress?
         var isImporting = false
         var exportProgress: LibraryExporter.Progress?
-        var phase = SyncEngine.Phase.off
-        var isSyncing = false
-        var devices = 0
-        var warnings = 0
-        var problem: String?
-        var uploadsLeft = 0
-        var downloadsLeft = 0
+        /// What SyncKit says about sync. `nil` while it's off.
+        var sync: SidebarStatus?
+        /// How many things in Settings › Sync need the person.
+        var questions = 0
     }
 
     /// What matters most right now.
@@ -77,24 +73,12 @@ struct SidebarStatus: Equatable {
             self.init("Importing", progress ?? "Looking for songs…", .busy)
         } else if let progress = input.exportProgress {
             self.init("Exporting", "\(progress.completed) of \(WindowText.count(progress.total, "song"))", .busy)
+        } else if input.questions > 0 {
+            self.init("Sync needs attention", "Open Settings to see why", .trouble)
+        } else if let sync = input.sync {
+            self = sync
         } else {
-            switch input.phase {
-            case .off: self.init("Only on \(Device.this)", "Sync is off", .off)
-            case .removed: self.init("Sync has stopped", "Another device removed it", .trouble)
-            case .catchingUp: self.init("Getting your library", "This can take a while", .busy)
-            case .on:
-                if input.warnings > 0 {
-                    self.init("Sync needs attention", "Open Settings to see why", .trouble)
-                } else if input.problem != nil {
-                    self.init("Not syncing", "Open Settings to see why", .trouble)
-                } else if input.downloadsLeft > 0 {
-                    self.init("Downloading", WindowText.count(input.downloadsLeft, "file") + " left", .busy)
-                } else if input.uploadsLeft > 0 {
-                    self.init("Uploading", WindowText.count(input.uploadsLeft, "file") + " left", .busy)
-                } else {
-                    self.init(input.isSyncing ? "Syncing…" : "Synced", WindowText.count(input.devices, "device"), input.isSyncing ? .busy : .done)
-                }
-            }
+            self.init("Only on \(Device.this)", "Sync is off", .off)
         }
     }
 }

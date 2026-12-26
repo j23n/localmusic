@@ -4,8 +4,6 @@ import Foundation
 struct FolderBookmark {
     /// The folder with music that songs were last imported from.
     static var music: FolderBookmark { FolderBookmark(key: "folderBookmark") }
-    /// The folder that SyncKit's objects go to.
-    static var sync: FolderBookmark { FolderBookmark(key: "syncFolderBookmark") }
 
     // Only a Mac asks for these. Elsewhere every bookmark of a picked folder
     // is security-scoped.

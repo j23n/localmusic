@@ -79,7 +79,7 @@ final class AppStores {
 
     func setActive(_ isActive: Bool) {
         self.isActive = isActive
-        if isActive, library.status != .ready {
+        if isActive, !library.status.isReady {
             // The Keychain may have been locked before.
             Task { await open() }
         } else {
@@ -99,24 +99,22 @@ final class AppStores {
         #endif
         #if DEBUG
         let startingOver = startingOver || UITest.startsOver
+        if UITest.startsOver { UserDefaults.standard.removeObject(forKey: "hasBegun") }
         #endif
-        let store = sync.store, name = Device.name, kind = Device.kind
+        LibraryFolder.removeOldSettings()
+        let store = sync.place.store, name = Device.name, kind = Device.kind
         let isOpen = await library.open {
             let folder = try LibraryFolder.url()
             if startingOver { try LibraryFolder.remove() }
             return MusicVault(engine: try SyncEngine(
                 app: MusicVault.app, folder: folder, store: store,
-                secrets: KeychainSecretStore(), deviceName: name, deviceKind: kind
+                secrets: KeychainSecretStore.localMusic, deviceName: name, deviceKind: kind
             ))
         }
         guard isOpen, let engine = library.vault?.engine else { return }
         player.use(engine, artwork: library.artwork)
         await sync.start(library)
         sync.setActive(isActive)
-        #if DEBUG
-        if let folder = UITest.syncFolder { sync.pickFolder(folder) }
-        if let folder = UITest.musicFolder { library.importSongs(from: folder) }
-        #endif
     }
 }
 
@@ -129,11 +127,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 #if DEBUG
 /// What LocalMusicUITests asks for in the environment. UI tests can't use the
-/// system's folder picker.
-private enum UITest {
+/// system's folder picker, or iCloud.
+enum UITest {
     /// Whether to delete what earlier tests left on the simulator.
     static let startsOver = ProcessInfo.processInfo.environment["UITEST_STARTS_OVER"] != nil
+    /// What Import picks.
     static let musicFolder = folder("UITEST_MUSIC_FOLDER")
+    /// Where the library syncs in place of iCloud.
     static let syncFolder = folder("UITEST_SYNC_FOLDER")
 
     private static func folder(_ name: String) -> URL? {
