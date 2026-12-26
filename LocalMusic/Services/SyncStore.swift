@@ -75,6 +75,7 @@ final class SyncStore {
             }
         }
         await library?.refreshBlobs()
+        await model?.measureStorage()
         return removed
     }
 }
