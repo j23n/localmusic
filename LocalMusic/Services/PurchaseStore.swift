@@ -154,18 +154,20 @@ final class PurchaseStore {
             return
         }
 
-        guard let songs = await library.importSongs(new.map { $0.purchase.file }) else {
-            // Another import is running.
-            if !Task.isCancelled { lookLater() }
+        guard !library.isImporting else {
+            lookLater()
             return
         }
+        // When the import fails, the library says so, and nothing was copied.
+        let songs = await library.importSongs(new.map { $0.purchase.file }) ?? []
         copied.formUnion(new.filter { songs.contains($0.purchase.file.standardized.path) }.map { $0.purchase.key })
         defaults.set(copied.sorted(), forKey: Self.copiedKey)
         Log.scan.info("Copied \(songs.count) of \(new.count) new purchases")
+        guard !Task.isCancelled else { return }
         hasLooked = true
         // Also those that failed or that the person stopped. They wait until
         // they change or the app starts again.
-        if !Task.isCancelled { for (purchase, version) in new { checked[purchase.file.path] = version } }
+        for (purchase, version) in new { checked[purchase.file.path] = version }
     }
 
     private static func files(in folder: URL) async -> [URL]? {

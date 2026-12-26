@@ -39,7 +39,7 @@ struct SettingsView: View {
         switch app.settingsTab {
         case .sync: 600
         case .about: 410
-        case .library, .all: 520
+        case .library, .all: 470
         }
     }
     #else

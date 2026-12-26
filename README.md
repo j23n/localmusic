@@ -67,6 +67,7 @@ On a Mac, turn on **Copy iTunes Store purchases** in **Settings › Library**, a
 - The Music app has to download a purchase first. LocalMusic only reads its files.
 - A song counts as bought when the store wrote the buyer's account or the purchase date into it. Songs from an Apple Music subscription are protected, and are left out.
 - Each purchase is copied once. When you delete it in LocalMusic, it stays deleted, and **Import Music** brings it back.
+- If you have several Macs, turn this on on one of them. A purchase that two Macs download may not be the same file on both, and would then be in the library twice.
 
 ## Architecture
 

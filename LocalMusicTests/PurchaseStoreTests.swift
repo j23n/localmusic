@@ -76,12 +76,13 @@ struct PurchaseTests {
 struct PurchaseStoreTests {
     private let folder: TestFolder
     private let defaults: UserDefaults
-    private let library = LibraryStore()
+    private let library: LibraryStore
     private let sync: SyncStore
 
     init() async throws {
         folder = try TestFolder()
         defaults = try #require(UserDefaults(suiteName: "PurchaseStoreTests-\(UUID().uuidString)"))
+        library = LibraryStore(folderBookmark: FolderBookmark(key: "music", userDefaults: defaults))
         sync = SyncStore(place: .nowhere, defaults: defaults)
         let vault = try folder.vault()
         await library.open { vault }
@@ -167,6 +168,19 @@ struct PurchaseStoreTests {
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: file.path)
         store.look()
         try await wait { library.tracks.count == 1 }
+        store.turnOff()
+    }
+
+    @Test func otherImport_isWaitedFor() async throws {
+        try await folder.purchase("Music/one.m4a", song: 1)
+        for pitch in 1...20 { try folder.file("Other/\(pitch).wav", wav(seconds: 1, pitch: Double(pitch * 100))) }
+        library.importSongs(from: folder.url.appendingPathComponent("Other"))
+        try await wait { library.isImporting }
+        let store = store()
+        store.turnOn(music)
+        try await wait { store.hasLooked }
+        #expect(library.tracks.count == 21)
+        #expect(library.errorMessage == nil)
         store.turnOff()
     }
 
