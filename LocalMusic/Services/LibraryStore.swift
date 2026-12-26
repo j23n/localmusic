@@ -86,6 +86,9 @@ final class LibraryStore {
     @ObservationIgnored private var isOpening = false
     /// Called after an edit was saved, to sync it.
     @ObservationIgnored var onEdit: (@MainActor () -> Void)?
+    /// What to tell the person about an error. It names the place where the
+    /// library syncs.
+    @ObservationIgnored var describe: @MainActor (any Error) -> String = { SyncText.localMusic.text(for: $0) }
     @ObservationIgnored private var tracksByID: [EntityID: Track] = [:]
     @ObservationIgnored private var searchKeys: [String] = []
     @ObservationIgnored private var applyTask: Task<Void, Never>?
@@ -229,7 +232,7 @@ final class LibraryStore {
                 self?.onEdit?()
             } catch {
                 Log.library.error("Couldn't save an edit: \(error)")
-                self?.errorMessage = SyncText.localMusic.text(for: error)
+                self?.show(error)
                 Task { try? await self?.reload() }
             }
         }
@@ -353,13 +356,16 @@ final class LibraryStore {
         } catch is CancellationError {
             Log.library.info("Import cancelled")
         } catch {
-            errorMessage = SyncText.localMusic.text(for: error)
+            show(error)
         }
         // Also what a stopped import added.
-        do { try await reload() } catch { errorMessage = SyncText.localMusic.text(for: error) }
+        do { try await reload() } catch { show(error) }
         onEdit?()
         return result
     }
+
+    /// Tells the person about an error.
+    func show(_ error: any Error) { errorMessage = describe(error) }
 
     func cancelImport() { stopImport?() }
 

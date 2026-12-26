@@ -1,42 +1,25 @@
 import SwiftUI
 import SyncKitUI
 
-/// Settings › Sync: SyncKit's own page, with what LocalMusic adds to it.
+/// Settings › Sync: SyncKit's own page.
 struct SyncPage: View {
     @Environment(SyncStore.self) private var sync
+    @Environment(LibraryStore.self) private var library
 
     var body: some View {
         if let model = sync.model {
-            SyncView(model: model, options: { SongsHereSection() })
+            SyncView(model: model, keeping: keeping)
         } else {
-            ContentUnavailableView("Your library isn’t open", systemImage: "icloud.slash")
+            ContentUnavailableView("Your library isn’t open", systemImage: SyncSummary.pageSymbol)
         }
     }
-}
 
-/// Whether this device keeps every song, or fetches them when they're played.
-private struct SongsHereSection: View {
-    @Environment(SyncStore.self) private var sync
-    @Environment(LibraryStore.self) private var library
-    @State private var isRemovingDownloads = false
-
-    var body: some View {
-        @Bindable var sync = sync
-        Section("Songs") {
-            Toggle(isOn: $sync.keepsAllSongs) {
-                Text("Keep every song on \(Device.this)")
-                Text("When off, songs from other devices download when you play them.")
-            }
-            if !sync.keepsAllSongs {
-                ActionRow("Downloaded songs", "Songs that haven't synced yet stay on \(Device.this).", button: "Remove Downloads") {
-                    isRemovingDownloads = true
-                    Task {
-                        await sync.removeDownloads(of: library.tracks)
-                        isRemovingDownloads = false
-                    }
-                }
-                .disabled(isRemovingDownloads)
-            }
+    /// Whether this device keeps every song, or fetches them when they're
+    /// played.
+    private var keeping: SyncKeepsFiles {
+        let here = library.tracks.filter(library.isOnDevice)
+        return SyncKeepsFiles("songs", keepsAll: Bindable(sync).keepsAllSongs, freeable: here.reduce(0) { $0 + Int64($1.audio.size) }) {
+            try await sync.removeDownloads(of: here) > 0
         }
     }
 }

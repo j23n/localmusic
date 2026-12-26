@@ -28,9 +28,9 @@ struct SidebarView: View {
             }
         }
         #if os(macOS)
-        .safeAreaInset(edge: .bottom, spacing: 0) { SyncStatusView() }
+        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
         #else
-        .safeAreaBar(edge: .bottom, spacing: 0) { SyncStatusView() }
+        .safeAreaBar(edge: .bottom, spacing: 0) { SidebarFooter() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { SettingsButton() }
         }
@@ -87,60 +87,27 @@ private struct PlaylistRow: View {
     }
 }
 
-private extension SidebarStatus {
-    init(_ headline: SyncHeadline) {
-        let kind: Kind = switch headline.kind {
-        case .good: .done
-        case .busy: .busy
-        case .waits: .waiting
-        }
-        self.init(headline.title, headline.detail ?? "Through your iCloud", kind)
-    }
-}
-
-private struct SyncStatusView: View {
+/// How an import or export is going, and otherwise how sync is.
+private struct SidebarFooter: View {
     @Environment(AppModel.self) private var app
     @Environment(LibraryStore.self) private var library
     @Environment(SyncStore.self) private var sync
 
-    private var status: SidebarStatus {
-        SidebarStatus(.init(
-            importProgress: library.importProgress, isImporting: library.isImporting, exportProgress: app.exportProgress,
-            sync: sync.headline.map(SidebarStatus.init), questions: sync.questions
-        ))
-    }
-
-    private var symbol: String {
-        switch status.kind {
-        case .off: "icloud.slash"
-        case .busy: "icloud"
-        case .done: "checkmark.icloud"
-        case .waiting, .trouble: "exclamationmark.icloud"
-        }
+    private var transfer: TransferStatus? {
+        TransferStatus(importProgress: library.importProgress, isImporting: library.isImporting, exportProgress: app.exportProgress)
     }
 
     var body: some View {
-        let status = status
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 10) {
-                SettingsOpener(part: .sync) {
-                    HStack(spacing: 10) {
-                        Image(systemName: symbol)
-                            .font(.title3)
-                            .foregroundStyle(status.kind == .trouble ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                            .frame(width: 24)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(status.title).fontWeight(.medium).lineLimit(2)
-                            // Why something waits, in a narrow sidebar.
-                            Text(status.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(4)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(.rect)
+                if let transfer {
+                    TransferRow(status: transfer)
+                } else if let model = sync.model {
+                    SettingsOpener(part: .sync) { SyncStatusRow(model: model) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the sync settings")
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens the sync settings")
                 action
             }
             .padding(.horizontal, 14)
@@ -167,5 +134,22 @@ private struct SyncStatusView: View {
         func body(content: Content) -> some View {
             content.labelStyle(.iconOnly).buttonStyle(.borderless)
         }
+    }
+}
+
+/// Looks like SyncKit's row in the same place.
+private struct TransferRow: View {
+    let status: TransferStatus
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: status.symbol).font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(status.title).fontWeight(.medium)
+                Text(status.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

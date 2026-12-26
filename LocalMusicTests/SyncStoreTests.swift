@@ -38,7 +38,7 @@ struct SyncStoreTests {
         try await pad.vault.engine.download(track.audio)
         await pad.library.refreshBlobs()
         #expect(pad.library.isOnDevice(track))
-        #expect(await pad.sync.removeDownloads(of: [track]) == 1)
+        #expect(try await pad.sync.removeDownloads(of: [track]) == 1)
         #expect(!pad.library.isOnDevice(track))
     }
 
@@ -106,7 +106,7 @@ struct SyncStoreTests {
         #expect(phone.sync.questions == 0)
     }
 
-    /// Songs that were only in iCloud are fetched first, and the library goes
+    /// Songs that were only elsewhere are fetched first, and the library goes
     /// on without sync.
     @Test func turningSyncOff_keepsTheLibraryHere() async throws {
         let folder = try TestFolder(), phone = try await device("Phone", folder), pad = try await device("Pad", folder)
@@ -117,12 +117,12 @@ struct SyncStoreTests {
         try await phone.vault.engine.uploadBlobs()
         try await sync(pad)
         #expect(!pad.library.isOnDevice(track))
-        #expect(pad.sync.headline != nil)
+        #expect(pad.sync.model?.summary.title == "Up to date")
 
         try await service.fetchEverything()
         try await service.turnOff()
         try await sync(pad)
-        #expect(!pad.sync.isOn && pad.sync.headline == nil)
+        #expect(!pad.sync.isOn && pad.sync.model?.headline == nil)
         #expect(pad.library.isOnDevice(track))
         pad.library.createPlaylist(name: "Mix")
         await pad.library._testWaitForEdits()
@@ -168,16 +168,30 @@ struct SyncStoreTests {
         #expect(!model.offersSync && phone.sync.isOn)
     }
 
-    /// A build that isn't signed for iCloud works, and never offers sync.
-    @Test func withoutICloud_theLibraryStaysHere() async throws {
-        let folder = try TestFolder(), phone = try await device("Phone", folder, place: .nowhere)
+    /// A build that isn't signed for iCloud works, and offers other places.
+    @Test func withoutICloud_syncsThroughAFolder() async throws {
+        let folder = try TestFolder(), phone = try await device("Phone", folder, hasCloud: false), pad = try await device("Pad", folder, hasCloud: false)
         try await folder.addSong("One", to: phone.vault)
         try await phone.library.reload()
         try await sync(phone)
-        #expect(phone.sync.model?.offersSync == false)
-        #expect(phone.sync.questions == 0)
+        #expect(phone.sync.questions == 0 && !phone.sync.isOn)
+        #expect(!phone.sync.places.hasStore)
         await #expect(throws: ObjectStoreError.self) { try await phone.vault.engine.start(savedCode: RecoveryCode()) }
-        #expect(!phone.sync.isOn)
+
+        let picked = folder.url.appendingPathComponent("Picked")
+        try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
+        for places in [phone.sync.places, pad.sync.places] { try places.tryFolder(picked) }
+        try phone.sync.places.makeFolder()
+        try await pairUp(phone, pad)
+        for places in [phone.sync.places, pad.sync.places] { places.keep() }
+
+        let track = try #require(pad.library.tracks.first)
+        try await syncUntil([phone, pad]) { pad.library.isOnDevice(track) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: picked.path) == ["LocalMusic Sync"])
+        #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("shared").path))
+        // What the app says about errors names that place.
+        phone.library.show(ObjectStoreError.unavailable(SyncPlaceStore.folderGone))
+        #expect(phone.library.errorMessage == "LocalMusic can’t open its folder.")
     }
 
     // MARK: - Helpers
@@ -188,16 +202,16 @@ struct SyncStoreTests {
         let sync: SyncStore
     }
 
-    private func device(_ name: String, _ folder: TestFolder, place: SyncPlace? = nil) async throws -> Device {
-        let place = place ?? folder.place, defaults = try #require(UserDefaults(suiteName: "LocalMusicTests-\(UUID().uuidString)"))
-        let device = Device(vault: try folder.vault(name, place), library: LibraryStore(), sync: SyncStore(place: place, defaults: defaults))
+    private func device(_ name: String, _ folder: TestFolder, hasCloud: Bool = true) async throws -> Device {
+        let defaults = try #require(UserDefaults(suiteName: "LocalMusicTests-\(UUID().uuidString)")), places = folder.places(defaults, hasCloud: hasCloud)
+        let device = Device(vault: try folder.vault(name, places), library: LibraryStore(), sync: SyncStore(places: places, defaults: defaults))
         await device.library.open { device.vault }
         await device.sync.start(device.library)
         return device
     }
 
     private func service(_ device: Device) -> MusicSync {
-        MusicSync(vault: device.vault, library: device.library, place: device.sync.place) { device.sync.keepsAllSongs }
+        MusicSync(vault: device.vault, library: device.library, places: device.sync.places, cloud: nil) { device.sync.keepsAllSongs }
     }
 
     private func pairUp(_ old: Device, _ new: Device) async throws {

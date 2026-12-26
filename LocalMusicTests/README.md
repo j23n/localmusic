@@ -32,7 +32,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `SampleLibrary.swift` | songs with artwork and lyrics, and playlists, for pictures of the app |
 | `ScreenTests.swift` | the screens on iPhone and iPad, in pictures |
 | `WindowTests.swift` | the windows on a Mac, wide and narrow, in pictures; the first import; a window that changes its size |
-| `WindowTextTests.swift` | texts with numbers, and the sync status in the sidebar |
+| `WindowTextTests.swift` | texts with numbers, and the progress in the sidebar |
 | `WAV.swift` | makes playable audio files, also for the UI test |
 | `MusicVaultTests.swift` | songs, artwork, lyrics and playlists in SyncKit; merging between two devices |
 | `PlaylistTests.swift` | positions of playlist entries |
@@ -40,7 +40,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `FolderImporterTests.swift` | importing real audio files and playlists, and importing again |
 | `PurchaseStoreTests.swift` | on a Mac: recognizing iTunes Store purchases, copying new ones, and not copying one twice |
 | `MetadataLoaderTests.swift` | SYLT (UTF-8/Latin-1/UTF-16BE), m3u/pls parsing, path resolution, folder walk |
-| `SyncStoreTests.swift` | sync, downloads and evicting, removed devices, what came back; what SyncKit's screens ask of the library; a build without iCloud |
+| `SyncStoreTests.swift` | sync, downloads and evicting, removed devices, what came back; what SyncKit's screens ask of the library; a build without iCloud, and sync through a folder |
 | `CloudAccessTests.swift` | whether a build is signed for iCloud |
 | `FolderTests.swift` | bookmarks, names of shared files |
 | `SongAssetLoaderTests.swift` | AVFoundation decoding and playing the encrypted copy |
@@ -58,7 +58,7 @@ These keep the production code testable. Don't remove without a replacement.
 
 - `PlaybackQueue` (`LocalMusic/Services/PlaybackQueue.swift`) — pure value-type state machine. `AudioPlayerManager` delegates to it and applies a returned `Action`.
 - `LibraryStore.open(_:)` takes a closure that makes the vault. Tests give one with secrets in memory, so that they never touch the real library.
-- `SyncStore.init(place:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject a folder in place of iCloud and a private `UserDefaults` suite. Windows get that suite with `defaultAppStorage`.
+- `SyncStore.init(places:cloud:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject a folder in place of iCloud and a private `UserDefaults` suite. Windows get that suite with `defaultAppStorage`.
 - `PurchaseStore.init(bookmark:defaults:settlingTime:)` — tests give a private `UserDefaults` suite, and don't wait until a file counts as finished.
 - `SongListener` stands between the app and the microphone, Shazam and the covers. `AppModel` and `SongRecognizer` take one.
 - `ArtworkCache.init(data:)` — tests give the image data.
@@ -67,7 +67,7 @@ These keep the production code testable. Don't remove without a replacement.
 
 ## Not covered
 
-- iCloud with a real account, and the Keychain of a real device.
+- iCloud with a real account, a picked folder in iCloud Drive, a Nextcloud server, and the Keychain of a real device.
 - Two devices with the real app. `SyncStoreTests` does it without the views. SyncKit tests the steps and the cards of its screens.
 - Shazam and the microphone. They need a signed app, a real device and a person.
 - The system's folder picker, which XCUITest can't drive. In debug builds, the app takes folders from the environment instead (`UITest`).

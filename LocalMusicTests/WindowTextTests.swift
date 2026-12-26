@@ -25,37 +25,21 @@ struct WindowTextTests {
 }
 
 @MainActor
-struct SidebarStatusTests {
-
-    private static let upToDate = SidebarStatus("Up to date", "Synced just now", .done)
-
-    private func status(_ change: (inout SidebarStatus.Input) -> Void) -> SidebarStatus {
-        var input = SidebarStatus.Input()
-        input.sync = Self.upToDate
-        change(&input)
-        return SidebarStatus(input)
+struct TransferStatusTests {
+    @Test func neither_leavesTheRowToSync() {
+        #expect(TransferStatus(importProgress: nil, isImporting: false, exportProgress: nil) == nil)
     }
 
-    @Test func off() {
-        #expect(status { $0.sync = nil } == SidebarStatus("Only on \(Device.this)", "Sync is off", .off))
+    @Test func importing_countsSongs() {
+        #expect(TransferStatus(importProgress: nil, isImporting: true, exportProgress: nil)?.detail == "Looking for songs…")
+        let status = TransferStatus(importProgress: .init(completed: 2, total: 12), isImporting: true, exportProgress: .init(completed: 1, total: 1))
+        #expect(status?.title == "Importing")
+        #expect(status?.detail == "2 of 12 songs")
     }
 
-    @Test func on() {
-        #expect(status { _ in } == Self.upToDate)
-    }
-
-    @Test func importComesBeforeEverything() {
-        let status = status {
-            $0.isImporting = true
-            $0.importProgress = .init(completed: 2, total: 12)
-            $0.questions = 1
-        }
-        #expect(status == SidebarStatus("Importing", "2 of 12 songs", .busy))
-    }
-
-    /// Also on a device that another one removed, where sync is off.
-    @Test(arguments: [true, false])
-    func questionsComeBeforeTheRest(isOn: Bool) {
-        #expect(status { ($0.sync, $0.questions) = (isOn ? Self.upToDate : nil, 1) }.kind == .trouble)
+    @Test func exporting_countsSongs() {
+        let status = TransferStatus(importProgress: nil, isImporting: false, exportProgress: .init(completed: 0, total: 1))
+        #expect(status?.title == "Exporting")
+        #expect(status?.detail == "0 of 1 song")
     }
 }

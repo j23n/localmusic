@@ -8,12 +8,10 @@ import SwiftUI
 enum Device {
     #if os(macOS)
     static let this = "this Mac"
-    static let kind = "mac"
     static var name: String { Host.current().localizedName ?? "Mac" }
     #else
     private static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     static var this: String { isPad ? "this iPad" : "this iPhone" }
-    static var kind: String { isPad ? "ipad" : "iphone" }
     static var name: String { UIDevice.current.name }
     #endif
 }

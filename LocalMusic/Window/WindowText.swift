@@ -54,42 +54,22 @@ enum ExportText {
     }
 }
 
-/// The two lines about sync at the bottom of the sidebar.
-struct SidebarStatus: Equatable {
-    enum Kind { case off, busy, done, waiting, trouble }
+/// How an import or export is going, for the bottom of the sidebar.
+struct TransferStatus: Equatable {
+    let title: String
+    let detail: String
+    let symbol: String
 
-    var title: String
-    var detail: String
-    var kind: Kind
-
-    init(_ title: String, _ detail: String, _ kind: Kind) {
-        (self.title, self.detail, self.kind) = (title, detail, kind)
-    }
-
-    struct Input {
-        var importProgress: FolderImporter.Progress?
-        var isImporting = false
-        var exportProgress: LibraryExporter.Progress?
-        /// What SyncKit says about sync. `nil` while it's off.
-        var sync: SidebarStatus?
-        /// How many things in Settings › Sync need the person.
-        var questions = 0
-    }
-
-    /// What matters most right now.
+    /// - Returns: `nil` when neither is running.
     @MainActor
-    init(_ input: Input) {
-        if input.isImporting {
-            let progress = input.importProgress.map { "\($0.completed) of \(WindowText.count($0.total, "song"))" }
-            self.init("Importing", progress ?? "Looking for songs…", .busy)
-        } else if let progress = input.exportProgress {
-            self.init("Exporting", "\(progress.completed) of \(WindowText.count(progress.total, "song"))", .busy)
-        } else if input.questions > 0 {
-            self.init("Sync needs attention", "Open Settings to see why", .trouble)
-        } else if let sync = input.sync {
-            self = sync
+    init?(importProgress: FolderImporter.Progress?, isImporting: Bool, exportProgress: LibraryExporter.Progress?) {
+        if isImporting {
+            let progress = importProgress.map { "\($0.completed) of \(WindowText.count($0.total, "song"))" }
+            (title, detail, symbol) = ("Importing", progress ?? "Looking for songs…", "square.and.arrow.down")
+        } else if let progress = exportProgress {
+            (title, detail, symbol) = ("Exporting", "\(progress.completed) of \(WindowText.count(progress.total, "song"))", "square.and.arrow.up")
         } else {
-            self.init("Only on \(Device.this)", "Sync is off", .off)
+            return nil
         }
     }
 }

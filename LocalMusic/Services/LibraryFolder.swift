@@ -14,6 +14,15 @@ enum LibraryFolder {
         #endif
     }
 
+    /// Where SyncKit keeps the list of files in a storage service, encrypted.
+    static var services: URL {
+        #if os(macOS)
+        URL.applicationSupportDirectory.appending(path: "LocalMusic/Service", directoryHint: .isDirectory)
+        #else
+        URL.applicationSupportDirectory.appending(path: "Service", directoryHint: .isDirectory)
+        #endif
+    }
+
     static func remove() throws {
         let folder = try url()
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }

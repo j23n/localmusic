@@ -6,13 +6,12 @@ import SyncKitUI
 struct MusicSync: SyncService {
     let vault: MusicVault
     let library: LibraryStore
-    let place: SyncPlace
+    let places: SyncPlaceStore?
+    let cloud: CloudKitObjectStore?
     /// Whether every song is kept on this device, or only what's played.
     let keepsAllSongs: @MainActor @Sendable () -> Bool
 
     var engine: SyncEngine { vault.engine }
-    var cloud: CloudKitObjectStore? { place.cloud }
-    var hasStore: Bool { place.hasStore }
 
     // MARK: - The library
 
@@ -39,7 +38,7 @@ struct MusicSync: SyncService {
 
     func turnOff() async throws {
         try await engine.turnOff()
-        // Songs that were only in iCloud were fetched before.
+        // Songs that were only elsewhere were fetched before.
         await library.refreshBlobs()
     }
 
@@ -92,5 +91,7 @@ extension SyncAppInfo {
 }
 
 extension SyncText {
+    /// Before the library is open. After that, `SyncModel.text` knows where it
+    /// syncs.
     @MainActor static var localMusic: SyncText { SyncText(app: .localMusic) }
 }

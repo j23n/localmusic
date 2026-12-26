@@ -122,16 +122,18 @@ final class AppModel {
                 downloading.remove(track.id)
                 await library.refreshBlobs()
             }
-            if let failure { library.errorMessage = SyncText.localMusic.text(for: failure) }
+            if let failure { library.show(failure) }
         }
     }
 
     func removeDownloads(of tracks: [Track]) {
         let here = tracks.filter(library.isOnDevice)
         Task {
-            if await sync.removeDownloads(of: here) < here.count {
-                library.errorMessage = "Some songs stay on \(Device.this) until they've synced and another device knows about them."
-            }
+            do {
+                if try await sync.removeDownloads(of: here) < here.count {
+                    library.errorMessage = "Some songs stay on \(Device.this) until they've synced and another device knows about them."
+                }
+            } catch { library.show(error) }
         }
     }
 
@@ -162,7 +164,7 @@ final class AppModel {
             } catch is CancellationError {
                 Log.library.info("Export cancelled")
             } catch {
-                library.errorMessage = SyncText.localMusic.text(for: error)
+                library.show(error)
             }
             if isAccessing { parent.stopAccessingSecurityScopedResource() }
             exportProgress = nil

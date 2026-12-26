@@ -83,7 +83,7 @@ struct PurchaseStoreTests {
         folder = try TestFolder()
         defaults = try #require(UserDefaults(suiteName: "PurchaseStoreTests-\(UUID().uuidString)"))
         library = LibraryStore(folderBookmark: FolderBookmark(key: "music", userDefaults: defaults))
-        sync = SyncStore(place: .nowhere, defaults: defaults)
+        sync = SyncStore(places: folder.places(defaults, hasCloud: false), defaults: defaults)
         let vault = try folder.vault()
         await library.open { vault }
     }

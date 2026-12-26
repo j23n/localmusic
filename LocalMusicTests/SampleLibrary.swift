@@ -36,11 +36,17 @@ struct SampleLibrary {
     /// What the windows remember, apart from the app's own.
     let defaults: UserDefaults
 
-    /// - Parameter canSync: whether something stands in for iCloud. Otherwise
-    ///   it's as in a build that isn't signed for it.
-    init(_ folder: TestFolder, deviceName: String, canSync: Bool = false) async throws {
-        let place = canSync ? folder.place : .nowhere
-        let vault = try folder.vault(deviceName, place), shared = SharedArtwork()
+    /// - Parameters:
+    ///   - hasCloud: whether something stands in for iCloud. Otherwise it's as
+    ///     in a build that isn't signed for it.
+    ///   - offersSync: whether the offer to turn on sync is above the songs.
+    ///     Otherwise it's as after Not Now.
+    init(_ folder: TestFolder, deviceName: String, hasCloud: Bool = true, offersSync: Bool = false) async throws {
+        defaults = try #require(UserDefaults(suiteName: "SampleLibrary-\(UUID().uuidString)"))
+        // SyncKit's own key.
+        if !offersSync { defaults.set(Date(), forKey: "SyncKitUI.notNow") }
+        let places = folder.places(defaults, hasCloud: hasCloud)
+        let vault = try folder.vault(deviceName, places, kind: SyncText.deviceKind), shared = SharedArtwork()
         var ids: [EntityID] = []
         for song in Self.songs {
             let file = try folder.file("import/\(song.title).mp3", Data(song.title.utf8))
@@ -52,8 +58,7 @@ struct SampleLibrary {
             _ = try await vault.addSong(id, fileAt: file, metadata: metadata, artwork: shared)
             ids.append(id)
         }
-        defaults = try #require(UserDefaults(suiteName: "SampleLibrary-\(UUID().uuidString)"))
-        sync = SyncStore(place: place, defaults: defaults)
+        sync = SyncStore(places: places, defaults: defaults)
         await library.open { vault }
         library.sortOption = .title
         player.use(vault.engine, artwork: library.artwork)
@@ -71,6 +76,16 @@ struct SampleLibrary {
     func turnOnSync() async throws {
         try await #require(library.vault).engine.start(savedCode: RecoveryCode())
         try await sync.syncAlone()
+    }
+
+    /// Turns on sync through a folder that the person picked.
+    func turnOnSync(through picked: URL) async throws {
+        try FileManager.default.createDirectory(at: picked, withIntermediateDirectories: true)
+        try sync.places.tryFolder(picked)
+        try sync.places.makeFolder()
+        try await turnOnSync()
+        sync.places.keep()
+        await sync.model?.sync()
     }
 
     /// Deletes a playlist that another device changes before it knows, so that

@@ -4,7 +4,7 @@
 
 # LocalMusic
 
-Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through iCloud. Dependencies: SyncKit with its screens (`SyncKitUI`), and automerge-swift, which it brings.
+Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through iCloud, a folder or Nextcloud. Dependencies: SyncKit with its screens (`SyncKitUI`), and automerge-swift, which it brings.
 
 ## Build
 
@@ -77,7 +77,8 @@ Sync:
 
 - `Services/SyncStore.swift` — `@Observable @MainActor`; makes SyncKit's `SyncModel`, which runs sync and holds what the screens show; which songs stay here
 - `Services/MusicSync.swift` — what `SyncKitUI` asks of the library (`SyncService`): what's here, names, what changed, uploads and downloads
-- `Services/SyncPlace.swift`, `CloudAccess.swift` — where SyncKit's objects go: iCloud, or nowhere in a build that isn't signed for it; the keys
+- `Services/SyncPlaces.swift` — SyncKit's `SyncPlaceStore` as LocalMusic sets it up: iCloud, a folder, Nextcloud
+- `Services/CloudAccess.swift` — the store in iCloud, or `nil` in a build that isn't signed for it; the keys
 - [docs/SYNC.md](docs/SYNC.md) — the entities, how conflicts are settled, and what the app asks
 
 ## Key patterns
@@ -91,8 +92,10 @@ Sync:
 - **Nothing readable on the disk**, except the copy for the share sheet and artwork on its way into SyncKit, both in the temporary folder
 - What Shazam says about a song is only shown, with its link to Apple Music. Don't save it, its cover included, into the library: Apple's license for ShazamKit restricts copies
 - The app itself links ShazamKit (`project.yml`). Without that, a Mac's sandbox keeps it from Shazam
-- **The screens for sync are SyncKit's.** Don't add one here, and don't change what they say. Report a problem in j23n/synckit instead
-- Sync goes through iCloud only. Only importing and exporting ask for a folder
+- **The screens for sync are SyncKit's.** Don't add one here, and don't change what they say. That includes `SyncStatusRow` in the sidebar and the settings, and what they say about places. Report a problem in j23n/synckit instead
+- Sync goes through iCloud unless the person chooses another place in SyncKit's screens. Texts of the app's own say "sync", not a place, and errors go through `LibraryStore.show(_:)`
+- Never change the `folderName` in `SyncPlaces.swift`. Every device looks for a folder with that name
+- Google Drive and OneDrive appear once the owner has registered the app and their client IDs are in `SyncPlaces.swift`. README.md then names them too
 - Make the iCloud store only with `CloudAccess.store()`. CloudKit stops an app that isn't signed for it, as tests and CI builds aren't
 - Keep the service name in `KeychainSecretStore.localMusic`, and its login keychain for builds without a profile. Otherwise the keys aren't found
 - A Debug build syncs through the folder in `UITEST_SYNC_FOLDER` instead of iCloud, for tests
