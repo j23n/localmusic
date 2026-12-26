@@ -122,7 +122,7 @@ struct SyncStoreTests {
         try await service.fetchEverything()
         try await service.turnOff()
         try await sync(pad)
-        #expect(!pad.sync.isOn && pad.sync.model?.summary.kind == .off)
+        #expect(!pad.sync.isOn && pad.sync.model?.headline == nil)
         #expect(pad.library.isOnDevice(track))
         pad.library.createPlaylist(name: "Mix")
         await pad.library._testWaitForEdits()

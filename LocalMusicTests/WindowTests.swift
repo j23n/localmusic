@@ -227,6 +227,8 @@ struct WindowTests {
         let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
         try await sample.turnOnSync()
         let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
+        // The songs go up after the first sync.
+        for _ in 0..<100 where app.sync.model?.summary.kind != .good { try await Task.sleep(for: .milliseconds(100)) }
         #expect(app.sync.model?.summary.kind == .good)
         try await show(AppWindow(app: app) { _ in }, app, "synced", size: Self.large)
     }
