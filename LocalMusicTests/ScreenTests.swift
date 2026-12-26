@@ -153,7 +153,7 @@ struct ScreenTests {
     @Test func firstLaunch() async throws {
         let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)
         let vault = try folder.vault("Empty"), library = LibraryStore()
-        let sync = SyncStore(place: folder.place, defaults: sample.defaults)
+        let sync = SyncStore(places: folder.places(sample.defaults), defaults: sample.defaults)
         await library.open { vault }
         await sync.start(library)
         let app = AppModel(player: sample.player, library: library, sync: sync)
@@ -165,14 +165,14 @@ struct ScreenTests {
     }
 
     @Test func offer() async throws {
-        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model, canSync: true)
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model, offersSync: true)
         try #require(sample.sync.model?.offersSync == true)
         try await show(window(sample), sample, "offer")
         if isPad { try await show(window(sample), sample, "offer-narrow", isNarrow: true) }
     }
 
     @Test func settings() async throws {
-        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model, canSync: true)
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)
         let page = NavigationStack { SyncPage().inlineTitle() }
         try await show(SettingsView().environment(app(sample)), sample, "settings")
         try await show(page, sample, "sync-off")
@@ -180,8 +180,11 @@ struct ScreenTests {
         try await show(page, sample, "sync-on", scrollsToEnd: !isPad)
         try await sample.returnPlaylist(folder)
         try await show(page, sample, "sync-returned")
-        let other = try TestFolder(), unsigned = try await SampleLibrary(other, deviceName: UIDevice.current.model)
+        let other = try TestFolder(), unsigned = try await SampleLibrary(other, deviceName: UIDevice.current.model, hasCloud: false)
         try await show(page, unsigned, "sync-without-icloud")
+        try await unsigned.turnOnSync(through: other.url.appendingPathComponent("Music"))
+        try await show(page, unsigned, "sync-folder")
+        try await show(SettingsView().environment(app(unsigned)), unsigned, "settings-on")
     }
 }
 #endif

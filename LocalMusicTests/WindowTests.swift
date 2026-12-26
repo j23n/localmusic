@@ -17,8 +17,8 @@ struct WindowTests {
     init() throws { defaults = try #require(UserDefaults(suiteName: "WindowTests-\(UUID().uuidString)")) }
 
     /// An app with the sample library.
-    private func app(_ folder: TestFolder, canSync: Bool = false) async throws -> AppModel {
-        let sample = try await SampleLibrary(folder, deviceName: "Studio Mac", canSync: canSync)
+    private func app(_ folder: TestFolder, hasCloud: Bool = true, offersSync: Bool = false) async throws -> AppModel {
+        let sample = try await SampleLibrary(folder, deviceName: "Studio Mac", hasCloud: hasCloud, offersSync: offersSync)
         return AppModel(player: sample.player, library: sample.library, sync: sample.sync)
     }
 
@@ -62,7 +62,7 @@ struct WindowTests {
     /// An app that was started for the first time.
     private func emptyApp(_ folder: TestFolder) async throws -> AppModel {
         let vault = try folder.vault(), library = LibraryStore(folderBookmark: FolderBookmark(key: "music", userDefaults: defaults))
-        let app = AppModel(library: library, sync: SyncStore(place: folder.place, defaults: defaults))
+        let app = AppModel(library: library, sync: SyncStore(places: folder.places(defaults), defaults: defaults))
         await library.open { vault }
         await app.sync.start(library)
         return app
@@ -212,24 +212,28 @@ struct WindowTests {
     }
 
     @Test func offer() async throws {
-        let folder = try TestFolder(), app = try await app(folder, canSync: true)
+        let folder = try TestFolder(), app = try await app(folder, offersSync: true)
         try #require(app.sync.model?.offersSync == true)
         try await show(AppWindow(app: app) { _ in }, app, "offer", size: Self.large)
         try await show(AppWindow(app: app) { _ in }, app, "offer-narrow", size: CGSize(width: 390, height: 720))
+
+        let other = try TestFolder(), unsigned = try await self.app(other, hasCloud: false, offersSync: true)
+        try #require(unsigned.sync.model?.offersSync == true)
+        try await show(AppWindow(app: unsigned) { _ in }, unsigned, "offer-without-icloud", size: Self.large)
     }
 
     /// The sidebar says how sync is doing.
     @Test func synced() async throws {
-        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac", canSync: true)
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
         try await sample.turnOnSync()
         let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
-        #expect(app.sync.headline != nil)
+        #expect(app.sync.model?.summary.kind == .good)
         try await show(AppWindow(app: app) { _ in }, app, "synced", size: Self.large)
     }
 
     /// The offer above the songs leaves the page as high as the window.
     @Test func offerLeavesSongsInTheWindow() async throws {
-        let folder = try TestFolder(), app = try await app(folder, canSync: true)
+        let folder = try TestFolder(), app = try await app(folder, offersSync: true)
         try #require(app.sync.model?.offersSync == true)
         let window = open(app, size: Self.large)
         defer { window.close() }
@@ -239,14 +243,14 @@ struct WindowTests {
     }
 
     @Test func unreadableLibrary() async throws {
-        let app = AppModel(sync: SyncStore(place: .nowhere, defaults: defaults))
+        let folder = try TestFolder(), app = AppModel(sync: SyncStore(places: folder.places(defaults), defaults: defaults))
         await app.library.open { throw SyncError.unreadableCopy }
         #expect(!app.library.status.isReady)
         try await show(AppWindow(app: app) { _ in }, app, "unreadable", size: Self.large)
     }
 
     @Test func settings() async throws {
-        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac", canSync: true)
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: "Studio Mac")
         let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync)
         let size = CGSize(width: 560, height: 700)
         try await show(SettingsView(), app, "settings-sync-off", size: size)
@@ -259,8 +263,11 @@ struct WindowTests {
         app.settingsTab = .about
         try await show(SettingsView(), app, "settings-about", size: size)
 
-        let other = try TestFolder(), unsigned = try await self.app(other)
-        try await show(SettingsView(), unsigned, "settings-without-icloud", size: size)
+        let other = try TestFolder(), unsigned = try await SampleLibrary(other, deviceName: "Studio Mac", hasCloud: false)
+        let withoutCloud = AppModel(player: unsigned.player, library: unsigned.library, sync: unsigned.sync)
+        try await show(SettingsView(), withoutCloud, "settings-without-icloud", size: size)
+        try await unsigned.turnOnSync(through: other.url.appendingPathComponent("Music"))
+        try await show(SettingsView(), withoutCloud, "settings-sync-folder", size: size)
     }
 
     @Test func recognize() async throws {

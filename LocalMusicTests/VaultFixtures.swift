@@ -33,13 +33,24 @@ final class TestFolder: Sendable {
     deinit { try? FileManager.default.removeItem(at: url) }
 
     /// Where all of them sync, in place of iCloud.
-    var place: SyncPlace { .other(FolderObjectStore(folder: url.appendingPathComponent("shared"))) }
+    var cloud: FolderObjectStore { FolderObjectStore(folder: url.appendingPathComponent("shared")) }
+
+    /// What one device can sync through.
+    ///
+    /// - Parameter hasCloud: whether `cloud` is among it. Otherwise it's as in
+    ///   a build that isn't signed for iCloud.
+    func places(_ defaults: UserDefaults, hasCloud: Bool = true) -> SyncPlaceStore {
+        .localMusic(cloud: hasCloud ? cloud : nil, reach: LocalFolderReach(), folder: url.appendingPathComponent("service"),
+                    secrets: MemorySecrets(), deviceName: "Test", defaults: defaults)
+    }
 
     /// The vault of the device called `name`.
-    func vault(_ name: String = "Phone", _ place: SyncPlace? = nil) throws -> MusicVault {
+    ///
+    /// - Parameter store: where it syncs, if not `cloud`.
+    func vault(_ name: String = "Phone", _ store: (any ObjectStore)? = nil, kind: String = "iphone") throws -> MusicVault {
         MusicVault(engine: try SyncEngine(
-            app: MusicVault.app, folder: url.appendingPathComponent("device-\(name)"), store: (place ?? self.place).store,
-            secrets: MemorySecrets(), deviceName: name, deviceKind: "iphone"
+            app: MusicVault.app, folder: url.appendingPathComponent("device-\(name)"), store: store ?? cloud,
+            secrets: MemorySecrets(), deviceName: name, deviceKind: kind
         ))
     }
 

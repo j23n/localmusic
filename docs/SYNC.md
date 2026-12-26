@@ -13,6 +13,10 @@ The library is [SyncKit](https://github.com/j23n/synckit)'s: Automerge documents
 - A song without `blob.audio` isn't imported yet and doesn't count.
 - Songs of one album share the file of their artwork.
 
+## Places
+
+The library syncs through iCloud, a folder that the person picks, or their Nextcloud (`SyncPlaces.swift`). What goes there is the same everywhere, and encrypted. In a folder and at Nextcloud it's in a folder called `LocalMusic Sync`, a name that never changes.
+
 ## Conflicts
 
 - **The same song imported on two devices** is one song. Both write the same tags.
@@ -22,4 +26,4 @@ The library is [SyncKit](https://github.com/j23n/synckit)'s: Automerge documents
 
 ## What the app asks
 
-SyncKit's own screens ask everything about sync (its README, "The screens"). LocalMusic adds one choice to them: whether every song is kept on this device, or only downloaded when it's played. Artwork is always fetched. Turning sync off fetches every song first, whatever that choice is.
+SyncKit's own screens ask everything about sync (its README, "The screens"). One choice there is about songs: whether all of them are kept on this device, or only downloaded when they're played. Artwork is always fetched. Turning sync off fetches every song first, whatever that choice is.

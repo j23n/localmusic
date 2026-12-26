@@ -7,7 +7,7 @@ A music player for your own audio files on iPhone, iPad and Mac. Import a folder
 ## Features
 
 - **Your files** — import a folder; its subfolders come along, and importing it again adds only what's new
-- **Sync** — songs, playlists and artwork on all your devices, through your iCloud
+- **Sync** — songs, playlists and artwork on all your devices, through your iCloud, a folder you choose, or your Nextcloud
 - **Private** — everything is encrypted on the device and wherever it syncs; only your devices can read it
 - **Space** — keep every song on the device, or download songs when you play them
 - **A way out** — export the whole library, or some songs, as ordinary audio files and `.m3u8` playlists
@@ -46,25 +46,32 @@ Recognizing music needs ShazamKit turned on for the app's ID, once: at [Identifi
 
 ### Sync through iCloud
 
-A build syncs through iCloud when a team signs it whose App ID `com.j23n.localmusic.app` has iCloud with CloudKit and the container `iCloud.com.j23n.localmusic.app`. Builds for the simulator, and unsigned ones, can't sync, and say so in **Settings › Sync**.
+A build can sync through iCloud when a team signs it whose App ID `com.j23n.localmusic.app` has iCloud with CloudKit and the container `iCloud.com.j23n.localmusic.app`. Builds for the simulator, and unsigned ones, offer only the other places.
 
 Xcode's own builds use the container's Development environment, and TestFlight and the App Store use Production. The two don't share anything. Production needs the record types first: turn on sync in a build from Xcode, wait until a song has gone up, and choose **Deploy Schema Changes** in the [CloudKit Console](https://icloud.developer.apple.com).
 
 ## Setup
 
 1. Choose **Get Started**, then **Import Music…**, and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. The library isn't part of the device's backups, so keep the originals until sync is on.
-2. Choose **Turn On Sync** above your songs or in **Settings › Sync**, and save the recovery code. The library then syncs through your iCloud.
-3. On each other device, sign in to the same iCloud account and choose **Join Another Device** on the first screen. Scan or type the code that **Add a Device** shows in **Settings › Sync** of the first one. Both then show a number to compare.
+2. Choose **Turn On Sync** above your songs or in **Settings › Sync**, and save the recovery code. The library then syncs through your iCloud. **Settings › Sync** has other places too (see below).
+3. On each other device, choose **Join Another Device** on the first screen. Scan or type the code that **Add a Device** shows in **Settings › Sync** of the first one. Both then show a number to compare. For iCloud, sign in to the same account on both.
 
-**Turn Off Sync**, at the bottom of **Settings › Sync**, first downloads the songs that are only in iCloud, and keeps the whole library on the device.
-
-Earlier versions could sync through a folder, such as one that Syncthing keeps in step. LocalMusic doesn't read that folder any more.
+**Turn Off Sync**, at the bottom of **Settings › Sync**, first downloads the songs that aren't on the device, and keeps the whole library there.
 
 After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.
 
+### Places to sync
+
+iCloud is the first choice. Before you turn on sync, you can pick another place:
+
+- **A folder,** such as one in iCloud Drive or one that Syncthing keeps in step. LocalMusic makes a folder called `LocalMusic Sync` in it. The app that owns the folder brings it to your other devices.
+- **Nextcloud.** You type your server's address, and sign in on its own page. LocalMusic gets a password of its own, which opens all of your files there, not only its own folder. It's deleted on the server when sync goes elsewhere.
+
+Every place gets only encrypted files. To change the place, turn off sync and turn it on again.
+
 ## What leaves the device
 
-- **Sync**, once you turn it on: your encrypted library, to your iCloud.
+- **Sync**, once you turn it on: your encrypted library, to your iCloud, or to the folder or the Nextcloud server you chose.
 - **Recognize Music**, each time you use it: a fingerprint of what the microphone hears, to Apple's Shazam. The recording can't be made from it again. LocalMusic then downloads the song's cover from Apple, and keeps neither the recording nor the song.
 
 Both need a connection. Everything else works without one.
@@ -77,7 +84,7 @@ One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides th
 flowchart LR
   Folder[Picked folder] -->|FolderImporter| Vault[MusicVault]
   Vault --- Engine[(SyncEngine, encrypted)]
-  Engine <-->|MusicSync| Shared[iCloud]
+  Engine <-->|MusicSync| Shared[iCloud, a folder or Nextcloud]
   Vault --> Library[LibraryStore] --> Views
   Engine -->|SongAssetLoader| Player[AudioPlayerManager]
 ```
@@ -91,7 +98,7 @@ flowchart LR
 | `FolderImporter`, `MetadataLoader` | Copy a folder's songs and playlists into the library; read tags, lyrics and playlist files |
 | `LibraryExporter` | Writes songs and playlists to a folder as ordinary files |
 | `SyncStore`, `MusicSync` | Connect the library to SyncKit's sync and its screens; send and fetch songs |
-| `SyncPlace`, `CloudAccess` | iCloud, or nothing in a build that isn't signed for it; the keys |
+| `SyncPlaces`, `CloudAccess` | Where the library can sync; iCloud, in a build that's signed for it; the keys |
 | `SongRecognizer`, `SongListener` | Which song is playing nearby; the microphone and Shazam |
 | `AudioPlayerManager`, `SongAssetLoader` | Playback, queue and lock screen; audio decrypted as `AVPlayer` asks for it |
 

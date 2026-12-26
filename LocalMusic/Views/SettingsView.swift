@@ -1,5 +1,6 @@
 import CoreTransferable
 import SwiftUI
+import SyncKitUI
 
 /// The settings: a window with tabs on a Mac, and a sheet elsewhere.
 struct SettingsView: View {
@@ -21,7 +22,7 @@ struct SettingsView: View {
     private var content: some View {
         @Bindable var app = app
         return TabView(selection: $app.settingsTab) {
-            Tab("Sync", systemImage: "icloud", value: AppModel.SettingsPart.sync) { SyncPage() }
+            Tab("Sync", systemImage: SyncSummary.pageSymbol, value: AppModel.SettingsPart.sync) { SyncPage() }
             Tab("Library", systemImage: "music.note.list", value: AppModel.SettingsPart.library) {
                 Form { LibrarySettings() }
             }
@@ -54,16 +55,18 @@ struct SettingsView: View {
                             NavigationLink {
                                 SyncPage().inlineTitle()
                             } label: {
-                                LabeledContent {
-                                    Text(syncStatus)
-                                } label: {
-                                    Label("Sync", systemImage: sync.questions == 0 ? "icloud" : "exclamationmark.icloud")
+                                if let model = sync.model {
+                                    SyncStatusRow(model: model)
+                                } else {
+                                    Label("Sync", systemImage: SyncSummary.pageSymbol)
                                 }
                             }
                             .accessibilityIdentifier("sync")
+                        } header: {
+                            Text("Sync")
                         } footer: {
                             if !sync.isOn {
-                                Text("Your library is only on \(Device.this) and isn't in its backups. Turn on sync, or keep the files you imported.")
+                                Text("Your library isn't in the backups of \(Device.this). Until sync is on, keep the files you imported.")
                             }
                         }
                         LibrarySettings()
@@ -77,10 +80,6 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-    }
-
-    private var syncStatus: String {
-        if sync.questions > 0 { "Needs attention" } else if sync.isGettingLibrary { "Getting your library" } else { sync.isOn ? "On" : "Off" }
     }
     #endif
 }

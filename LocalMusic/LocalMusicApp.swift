@@ -1,5 +1,6 @@
 import SwiftUI
 import SyncKit
+import SyncKitUI
 
 @main
 struct LocalMusicApp: App {
@@ -102,12 +103,12 @@ final class AppStores {
         if UITest.startsOver { UserDefaults.standard.removeObject(forKey: "hasBegun") }
         #endif
         LibraryFolder.removeOldSettings()
-        let store = sync.place.store, name = Device.name, kind = Device.kind
+        let places = sync.places, name = Device.name, kind = SyncText.deviceKind
         let isOpen = await library.open {
             let folder = try LibraryFolder.url()
             if startingOver { try LibraryFolder.remove() }
             return MusicVault(engine: try SyncEngine(
-                app: MusicVault.app, folder: folder, store: store,
+                app: MusicVault.app, folder: folder, store: places,
                 secrets: KeychainSecretStore.localMusic, deviceName: name, deviceKind: kind
             ))
         }
