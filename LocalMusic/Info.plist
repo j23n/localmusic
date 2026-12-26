@@ -10,6 +10,8 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Listens to the music around you to find out which song it is, when you ask for it.</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

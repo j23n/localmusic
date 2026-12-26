@@ -31,6 +31,7 @@ struct LibraryPage: View {
         .navigationSubtitle(WindowText.count(library.displayTracks.count, "track"))
         .searchable(text: $library.searchText, prompt: "Title, artist, or album")
         .toolbar {
+            ToolbarItem { RecognizeButton() }
             ToolbarItem {
                 Button("Import…", systemImage: "square.and.arrow.down") { app.isPickingImport = true }
                     .labelStyle(.titleAndIcon)

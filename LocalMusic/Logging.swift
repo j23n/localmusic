@@ -12,6 +12,7 @@ enum Log {
     static let persistence = LogCategory(subsystem: subsystem, category: "persistence")
     static let ui          = LogCategory(subsystem: subsystem, category: "ui")
     static let sync        = LogCategory(subsystem: subsystem, category: "sync")
+    static let recognition = LogCategory(subsystem: subsystem, category: "recognition")
 }
 
 /// Thin wrapper over `os.Logger` that also mirrors entries into `LogStore`

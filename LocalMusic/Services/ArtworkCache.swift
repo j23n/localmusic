@@ -84,22 +84,26 @@ final class ArtworkCache: @unchecked Sendable {
     private func decode(_ data: Data, pixels: CGFloat) async -> CGImage? {
         await withCheckedContinuation { continuation in
             decodeQueue.addOperation {
-                let options: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceShouldCacheImmediately: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: pixels
-                ]
-                let image = CGImageSourceCreateWithData(data as CFData, nil).flatMap {
-                    CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary)
-                }
-                continuation.resume(returning: image)
+                continuation.resume(returning: CGImage.thumbnail(of: data, pixels: pixels))
             }
         }
     }
 }
 
 extension CGImage {
+    /// Decodes a picture, scaled down so that its longer side has `pixels`.
+    static func thumbnail(of data: Data, pixels: CGFloat) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels
+        ]
+        return CGImageSourceCreateWithData(data as CFData, nil).flatMap {
+            CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary)
+        }
+    }
+
     /// The mean of all pixels. Meant for small images: it reads every pixel.
     var averageColor: CGColor? {
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }

@@ -17,6 +17,7 @@ A music player for your own audio files on iPhone, iPad and Mac. Import a folder
 - **Now Playing** — full-screen artwork with ambient background color, seek bar, shuffle, and repeat modes
 - **Lock screen & Control Center** — playback controls and now-playing info via `MPNowPlayingInfoCenter`
 - **Search** — filter your library by title, artist, or album
+- **Recognize music** — finds out which song is playing around you, with [ShazamKit](https://developer.apple.com/shazamkit/), and plays it if it's in your library
 - **Supported formats** — MP3, M4A, AAC, WAV, AIFF, FLAC, CAF, Opus
 
 ## Requirements
@@ -39,6 +40,8 @@ Then pick a Mac, an iPhone or an iPad next to the `LocalMusic` scheme, and run.
 
 Once per Mac, install Xcode and XcodeGen (`brew install xcodegen`), and put your Apple Developer team in your shell's profile: `export J23N_TEAM=ABCDE12345`. `xcodegen` writes it into `Signing.xcconfig`, which git ignores, when that file is missing. Don't pick a team in Xcode, because the next `xcodegen` replaces it.
 
+Recognizing music needs ShazamKit turned on for the app's ID, once: at [Identifiers](https://developer.apple.com/account/resources/identifiers/list), open `com.j23n.localmusic.app` and check **ShazamKit** under **App Services**. It has no entitlement. Without it, the app says that it couldn't reach Shazam.
+
 `make` is for tests and development. `make help` lists its commands, most of which come from [apple-ci](https://github.com/j23n/apple-ci).
 
 ### Sync through iCloud
@@ -58,6 +61,13 @@ Xcode's own builds use the container's Development environment, and TestFlight a
 Earlier versions could sync through a folder, such as one that Syncthing keeps in step. LocalMusic doesn't read that folder any more.
 
 After you change a file's tags, importing it adds it as another song, because a song is known by its file's contents. Delete the old one in the app.
+
+## What leaves the device
+
+- **Sync**, once you turn it on: your encrypted library, to your iCloud.
+- **Recognize Music**, each time you use it: a fingerprint of what the microphone hears, to Apple's Shazam. The recording can't be made from it again. LocalMusic then downloads the song's cover from Apple, and keeps neither the recording nor the song.
+
+Both need a connection. Everything else works without one.
 
 ## Architecture
 
@@ -82,6 +92,7 @@ flowchart LR
 | `LibraryExporter` | Writes songs and playlists to a folder as ordinary files |
 | `SyncStore`, `MusicSync` | Connect the library to SyncKit's sync and its screens; send and fetch songs |
 | `SyncPlace`, `CloudAccess` | iCloud, or nothing in a build that isn't signed for it; the keys |
+| `SongRecognizer`, `SongListener` | Which song is playing nearby; the microphone and Shazam |
 | `AudioPlayerManager`, `SongAssetLoader` | Playback, queue and lock screen; audio decrypted as `AVPlayer` asks for it |
 
 ## AI disclaimer

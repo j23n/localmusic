@@ -30,6 +30,18 @@ enum Clipboard {
     }
 }
 
+@MainActor
+enum SystemSettings {
+    /// Where the person lets apps use the microphone.
+    static var microphone: URL? {
+        #if os(macOS)
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        #else
+        URL(string: UIApplication.openSettingsURLString)
+        #endif
+    }
+}
+
 extension Color {
     /// What's behind a page.
     static var page: Color {
@@ -64,6 +76,15 @@ extension View {
     func listSheetSize() -> some View {
         #if os(macOS)
         frame(width: 520, height: 420)
+        #else
+        self
+        #endif
+    }
+
+    /// The size of a sheet with a picture and a few buttons.
+    func pageSheetSize() -> some View {
+        #if os(macOS)
+        frame(width: 400, height: 540)
         #else
         self
         #endif

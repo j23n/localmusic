@@ -57,6 +57,7 @@ struct AppWindow: View {
             #if os(iOS)
             .sheet(item: $app.settingsSheet) { SettingsView(part: $0).environment(app) }
             #endif
+            .sheet(isPresented: $app.isRecognizing) { RecognizeView().environment(app) }
             .importPicker(isPresented: $app.isPickingImport)
             .exportPicker($app.pendingExport)
             .onChange(of: library.importSummary) { _, new in

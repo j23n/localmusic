@@ -89,6 +89,26 @@ struct SampleLibrary {
         try #require(sync.questions == 1)
     }
 
+    /// Hears a song of the library, or gives another answer.
+    static func listener(mayRecord: Bool = true, _ answer: SongListener.Answer? = nil) throws -> SongListener {
+        let song = songs[0], cover = try CGImage.thumbnail(of: artwork(song.color), pixels: 600)
+        let found = SongListener.Answer.song(RecognizedSong(
+            title: song.title, artist: song.artist, artwork: URL(string: "https://example.com/cover.png"),
+            appleMusic: URL(string: "https://music.apple.com")
+        ))
+        return SongListener(mayRecord: { mayRecord }, listen: { answer ?? found }, artwork: { _ in cover })
+    }
+
+    /// Never gets an answer.
+    static let endlessListener = SongListener(
+        mayRecord: { true },
+        listen: {
+            try? await Task.sleep(for: .seconds(600))
+            return .noMatch
+        },
+        artwork: { _ in nil }
+    )
+
     /// Puts a song into the player, without its audio.
     func showSong(_ index: Int, at time: Double) {
         let track = library.displayTracks[index]

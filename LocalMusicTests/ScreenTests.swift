@@ -136,6 +136,19 @@ struct ScreenTests {
         try await show(sheet, sample, "add-tracks")
     }
 
+    @Test func recognize() async throws {
+        let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)
+        for (name, listener) in try [
+            ("recognize-listening", SampleLibrary.endlessListener), ("recognize-found", SampleLibrary.listener()),
+            ("recognize-no-match", SampleLibrary.listener(.noMatch)), ("recognize-no-microphone", SampleLibrary.listener(mayRecord: false)),
+            ("recognize-failed", SampleLibrary.listener(.failed))
+        ] {
+            let app = AppModel(player: sample.player, library: sample.library, sync: sample.sync, listener: listener)
+            app.isRecognizing = true
+            try await show(AppWindow(app: app) { _ in }, sample, name)
+        }
+    }
+
     /// The first launch, then the empty library.
     @Test func firstLaunch() async throws {
         let folder = try TestFolder(), sample = try await SampleLibrary(folder, deviceName: UIDevice.current.model)

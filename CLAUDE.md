@@ -34,7 +34,7 @@ LocalMusic/
   AppCommands.swift           # a Mac's menus and space bar
   Logging.swift               # Log.<category> wrapping os.Logger
   Acknowledgments.txt         # licenses of the libraries
-  Models/                     # Track, Playlist, SongMetadata, TrackLyrics,
+  Models/                     # Track, Playlist, SongMetadata, TrackLyrics, RecognizedSong,
                               # RepeatMode, SyncedLyricLine
   Services/                   # see below
   Window/                     # AppModel (what a window's views share), and the wide
@@ -43,6 +43,7 @@ LocalMusic/
                               # PlayerBar, WindowText (texts that depend on numbers)
   Views/                      # AppWindow, SettingsView, EmptyLibraryView, SyncPage (SyncKit's page and cards),
                               # and the narrow layout: MainTabs, LibraryView, NowPlayingView,
+                              # RecognizeView (a sheet of both layouts),
                               # PlaylistsView, PlaylistDetailView, MiniPlayerView
   Components/                 # parts of both layouts; Platform (what differs between the
                               # systems), FormParts, FolderPickers
@@ -65,6 +66,11 @@ Playback:
 - `Services/SongAssetLoader.swift` — decrypts audio for AVFoundation as it asks for it
 - `Services/PlaybackQueue.swift` — queue, shuffle and repeat as a pure state machine
 
+Recognizing music:
+
+- `Services/SongRecognizer.swift` — `@Observable @MainActor`; listens once and holds what the sheet shows
+- `Services/SongListener.swift` — the microphone, ShazamKit and the cover's download, as closures that tests replace
+
 Sync:
 
 - `Services/SyncStore.swift` — `@Observable @MainActor`; makes SyncKit's `SyncModel`, which runs sync and holds what the screens show; which songs stay here
@@ -80,6 +86,8 @@ Sync:
 - A playlist's entries are a map from an ID to a song and a position. Change only the positions of what moved, so edits on two devices merge
 - A playlist that was deleted on one device and changed on another comes back, and so does a song that another device imported again. It stays, and each device that knew of the deletion says so in Settings › Sync, with a way to delete it. SyncKit does that
 - **Nothing readable on the disk**, except the copy for the share sheet and artwork on its way into SyncKit, both in the temporary folder
+- What Shazam says about a song is only shown, with its link to Apple Music. Don't save it, its cover included, into the library: Apple's license for ShazamKit restricts copies
+- The app itself links ShazamKit (`project.yml`). Without that, a Mac's sandbox keeps it from Shazam
 - **The screens for sync are SyncKit's.** Don't add one here, and don't change what they say. Report a problem in j23n/synckit instead
 - Sync goes through iCloud only. Only importing and exporting ask for a folder
 - Make the iCloud store only with `CloudAccess.store()`. CloudKit stops an app that isn't signed for it, as tests and CI builds aren't
