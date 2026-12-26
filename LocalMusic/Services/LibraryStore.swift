@@ -93,7 +93,7 @@ final class LibraryStore {
     @ObservationIgnored private var searchKeys: [String] = []
     @ObservationIgnored private var applyTask: Task<Void, Never>?
     @ObservationIgnored private var editTask: Task<Void, Never>?
-    @ObservationIgnored private var importTask: Task<FolderImporter.Summary, any Error>?
+    @ObservationIgnored private var stopImport: (() -> Void)?
     @ObservationIgnored private let folderBookmark: FolderBookmark
 
     private static let sortDefaultsKey = "librarySort"
@@ -310,27 +310,47 @@ final class LibraryStore {
 
     /// Imports what's new in the folder that was picked last.
     func importAgain() async {
-        guard let vault, let folder = musicFolder, !isImporting else { return }
-        isImporting = true
-        importProgress = nil
+        guard let folder = musicFolder, !isImporting else { return }
         importSummary = nil
         let isAccessing = folder.startAccessingSecurityScopedResource()
+        defer { if isAccessing { folder.stopAccessingSecurityScopedResource() } }
+        importSummary = await runImport { try await $0.run(folder, onProgress: $1) }
+    }
+
+    /// Imports these files. Unlike the import of a folder, it leaves no
+    /// summary, because nobody asked for it just now.
+    ///
+    /// - Returns: the paths of the files whose songs are in the library now.
+    ///   `nil` when nothing could be imported, as during another import.
+    func importSongs(_ files: [URL]) async -> Set<String>? {
+        await runImport { Set(try await $0.importSongs(files, onProgress: $1).songs.keys) }
+    }
+
+    private typealias OnProgress = @Sendable (FolderImporter.Progress) -> Void
+
+    /// Runs one import at a time, and shows how far it is and what it added.
+    private func runImport<Result: Sendable>(
+        _ run: @escaping @Sendable (FolderImporter, @escaping OnProgress) async throws -> Result
+    ) async -> Result? {
+        guard let vault, !isImporting else { return nil }
+        isImporting = true
+        importProgress = nil
         defer {
-            if isAccessing { folder.stopAccessingSecurityScopedResource() }
             isImporting = false
             importProgress = nil
-            importTask = nil
+            stopImport = nil
         }
         let task = Task {
-            try await FolderImporter(vault: vault).run(folder) { progress in
+            try await run(FolderImporter(vault: vault)) { progress in
                 Task { @MainActor in
                     if self.isImporting { self.importProgress = progress }
                 }
             }
         }
-        importTask = task
+        stopImport = { task.cancel() }
+        var result: Result?
         do {
-            importSummary = try await task.value
+            result = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         } catch FolderImporter.Failure.inaccessible {
             errorMessage = "The folder can't be opened. Choose it again."
         } catch is CancellationError {
@@ -341,12 +361,13 @@ final class LibraryStore {
         // Also what a stopped import added.
         do { try await reload() } catch { show(error) }
         onEdit?()
+        return result
     }
 
     /// Tells the person about an error.
     func show(_ error: any Error) { errorMessage = describe(error) }
 
-    func cancelImport() { importTask?.cancel() }
+    func cancelImport() { stopImport?() }
 
     // MARK: - Indexing
 

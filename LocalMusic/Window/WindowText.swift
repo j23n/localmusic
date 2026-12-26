@@ -15,6 +15,17 @@ enum WindowText {
         return parts.joined(separator: ", ")
     }
 
+    #if os(macOS)
+    /// What Settings › Library says about copying purchases.
+    static func purchases(_ purchases: PurchaseStore) -> String {
+        guard purchases.isOn else { return "Songs you buy there appear in LocalMusic by themselves." }
+        if purchases.isFolderMissing { return "The folder can't be opened. Connect its disk, or choose the folder again." }
+        guard let folder = purchases.folder?.lastPathComponent else { return "Looking for purchases…" }
+        if !purchases.copied.isEmpty { return "\(count(purchases.copied.count, "song")) copied from “\(folder)”. New ones follow while LocalMusic is open." }
+        return purchases.hasLooked ? "No purchases in “\(folder)” yet. New ones are copied while LocalMusic is open." : "Looking for purchases in “\(folder)”…"
+    }
+    #endif
+
     static func deleteTitle(_ tracks: [Track]) -> String {
         if tracks.count == 1, let track = tracks.first { return "Delete “\(track.title)”?" }
         return "Delete \(tracks.count) songs?"

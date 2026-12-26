@@ -20,7 +20,9 @@ struct LocalMusicApp: App {
         let stores = AppStores()
         _stores = State(initialValue: stores)
         #if os(macOS)
-        _app = State(initialValue: AppModel(player: stores.player, library: stores.library, sync: stores.sync))
+        _app = State(initialValue: AppModel(
+            player: stores.player, library: stores.library, sync: stores.sync, purchases: stores.purchases
+        ))
         #endif
     }
 
@@ -29,6 +31,11 @@ struct LocalMusicApp: App {
         Window("LocalMusic", id: "main") {
             window(app)
                 .frame(minWidth: 380, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                // The folder's disk may be back, or the library complete.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    stores.purchases.look()
+                }
+                .onChange(of: stores.sync.isGettingLibrary) { stores.purchases.look() }
         }
         .defaultSize(width: 1100, height: 720)
         .commands { AppCommands(app: app) }
@@ -68,6 +75,8 @@ final class AppStores {
     let sync = SyncStore()
 
     #if os(macOS)
+    let purchases = PurchaseStore()
+
     /// A Mac app syncs in the background too, because it keeps running there.
     private var isActive = true
     #else
@@ -95,6 +104,7 @@ final class AppStores {
         #if os(macOS)
         SpaceBar.control(player)
         SharedSong.removeAll()
+        if startingOver { purchases.forgetCopied() }
         #else
         LibraryFolder.removeOldFiles()
         #endif
@@ -116,6 +126,9 @@ final class AppStores {
         player.use(engine, artwork: library.artwork)
         await sync.start(library)
         sync.setActive(isActive)
+        #if os(macOS)
+        purchases.start(library, sync: sync)
+        #endif
     }
 }
 

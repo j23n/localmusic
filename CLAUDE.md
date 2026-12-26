@@ -20,6 +20,7 @@ Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 wi
 Where LocalMusic differs from the shared rules above:
 
 - There's no Swift package, so nothing builds on Linux. `make test` only checks that no team is in git
+- Import isn't only done by hand: a Mac also copies iTunes Store purchases, once the person has turned that on
 - FeedbackKit and the workflows for Claude on GitHub aren't set up here
 
 `.claude/CONVENTIONS.md` has the older conventions for architecture and UI. Where they disagree with the shared rules, the shared rules win.
@@ -54,11 +55,12 @@ The library:
 - `Services/MusicVault.swift` — what songs and playlists look like in SyncKit (fields are listed there), and every read and edit. No other file touches an Automerge document
 - `Services/LibraryStore.swift` — `@Observable @MainActor`; the slim `Track` array, debounced filter/sort pipeline, playlists, import. An edit shows at once and is saved right after, in order
 - `Services/FolderImporter.swift` — copies a folder's songs and playlists into the vault, skipping what's there
+- `Services/PurchaseStore.swift` — `@Observable @MainActor`, only on a Mac; copies songs bought in the iTunes Store from the Music app's folder while the app is open. `Purchase.swift` recognizes them, and `FolderWatcher.swift` says when the folder changes
 - `Services/MetadataLoader.swift` — folder walk, ID3/iTunes metadata and lyrics, playlist (m3u/pls) parsing. Reads only
 - `Services/LibraryExporter.swift` — writes songs and playlists to a folder as ordinary files
 - `Services/ArtworkCache.swift` — decoded artwork, in memory only
 - `Services/LibraryFolder.swift` — where SyncKit's folder is; readable copies for the share sheet
-- `Services/FolderBookmark.swift` — the security-scoped bookmark of the folder that songs were imported from
+- `Services/FolderBookmark.swift` — the security-scoped bookmarks of the folder that songs were imported from and of the Music app's folder
 
 Playback:
 
@@ -82,6 +84,7 @@ Sync:
 ## Key patterns
 
 - **SyncKit is the source of truth.** A picked music folder is only read, during an import
+- **A purchase is copied once.** `PurchaseStore` remembers it by a hash of its account and its number in the store, in `UserDefaults`. Otherwise a deleted song would come back, and one with new tags would be there twice
 - **Never change what a field in `MusicVault` means, or `MusicVault.app`'s ID.** Devices with other versions of the app read the same library. Add a new field instead
 - A song's ID is `track:<SHA-256 of its file>`, so the same file is one song on every device. A song without `blob.audio` isn't imported yet and doesn't count
 - A playlist's entries are a map from an ID to a song and a position. Change only the positions of what moved, so edits on two devices merge

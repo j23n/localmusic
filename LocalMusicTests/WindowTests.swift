@@ -260,6 +260,11 @@ struct WindowTests {
         try await show(SettingsView(), app, "settings-returned", size: size)
         app.settingsTab = .library
         try await show(SettingsView(), app, "settings-library", size: size)
+        let purchases = try await purchases(folder, app)
+        let copying = AppModel(player: sample.player, library: sample.library, sync: sample.sync, purchases: purchases)
+        copying.settingsTab = .library
+        try await show(SettingsView(), copying, "settings-library-purchases", size: size)
+        purchases.turnOff()
         app.settingsTab = .about
         try await show(SettingsView(), app, "settings-about", size: size)
 
@@ -268,6 +273,17 @@ struct WindowTests {
         try await show(SettingsView(), withoutCloud, "settings-without-icloud", size: size)
         try await unsigned.turnOnSync(through: other.url.appendingPathComponent("Music"))
         try await show(SettingsView(), withoutCloud, "settings-sync-folder", size: size)
+    }
+
+    /// Copies one purchase from a folder like the Music app's.
+    private func purchases(_ folder: TestFolder, _ app: AppModel) async throws -> PurchaseStore {
+        try await folder.purchase("Music/Media/Song.m4a", song: 1)
+        let purchases = PurchaseStore(bookmark: FolderBookmark(key: "purchases", userDefaults: defaults), defaults: defaults, settlingTime: 0)
+        purchases.start(app.library, sync: app.sync)
+        purchases.turnOn(folder.url.appendingPathComponent("Music"))
+        for _ in 0..<100 where purchases.copied.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(purchases.copied.count == 1)
+        return purchases
     }
 
     @Test func recognize() async throws {
