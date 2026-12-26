@@ -35,6 +35,9 @@ final class AppModel {
     let player: AudioPlayerManager
     let library: LibraryStore
     let sync: SyncStore
+    #if os(macOS)
+    let purchases: PurchaseStore
+    #endif
 
     var page: Page? = .library {
         didSet {
@@ -66,9 +69,18 @@ final class AppModel {
     private(set) var exportProgress: LibraryExporter.Progress?
     @ObservationIgnored private var exportTask: Task<Void, Never>?
 
+    #if os(macOS)
+    init(
+        player: AudioPlayerManager = AudioPlayerManager(), library: LibraryStore = LibraryStore(), sync: SyncStore = SyncStore(),
+        purchases: PurchaseStore = PurchaseStore()
+    ) {
+        (self.player, self.library, self.sync, self.purchases) = (player, library, sync, purchases)
+    }
+    #else
     init(player: AudioPlayerManager = AudioPlayerManager(), library: LibraryStore = LibraryStore(), sync: SyncStore = SyncStore()) {
         (self.player, self.library, self.sync) = (player, library, sync)
     }
+    #endif
 
     func createPlaylist(name: String) {
         if let playlist = library.createPlaylist(name: name) {

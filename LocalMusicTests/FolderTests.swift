@@ -13,6 +13,9 @@ struct FolderTests {
         #expect(bookmark.load() == nil)
         #expect(bookmark.save(folder.url))
         #expect(bookmark.load()?.resolvingSymlinksInPath().path == folder.url.resolvingSymlinksInPath().path)
+        #expect(bookmark.isSaved)
+        bookmark.remove()
+        #expect(!bookmark.isSaved && bookmark.load() == nil)
     }
 
     @Test func sharedSong_hasASafeName() {

@@ -32,8 +32,21 @@ struct FolderImporter: Sendable {
         guard let files = await Self.audioFiles(in: folder) else { throw Failure.inaccessible }
         try Task.checkCancellation()
         Log.scan.info("Importing \(files.count) audio files from \(folder.lastPathComponent)")
-        onProgress(Progress(completed: 0, total: files.count))
+        let imported = try await importSongs(files, onProgress: onProgress)
+        try Task.checkCancellation()
+        var summary = imported.summary
+        try await importPlaylists(in: folder, songs: imported.songs, &summary)
+        return summary
+    }
 
+    /// Imports these files, without playlists. When it's cancelled, it returns
+    /// what it did until then.
+    ///
+    /// - Returns: what it did, and the songs by the paths of their files.
+    func importSongs(
+        _ files: [URL], onProgress: @escaping @Sendable (Progress) -> Void = { _ in }
+    ) async throws -> (summary: Summary, songs: [String: EntityID]) {
+        onProgress(Progress(completed: 0, total: files.count))
         let session = Session(known: Set(try await vault.tracks().map(\.id)))
         var summary = Summary(), ids: [String: EntityID] = [:], completed = 0
         await withTaskGroup(of: (URL, Outcome).self) { group in
@@ -61,9 +74,7 @@ struct FolderImporter: Sendable {
                 startNext()
             }
         }
-        try Task.checkCancellation()
-        try await importPlaylists(in: folder, songs: ids, &summary)
-        return summary
+        return (summary, ids)
     }
 
     private static func audioFiles(in folder: URL) async -> [URL]? {

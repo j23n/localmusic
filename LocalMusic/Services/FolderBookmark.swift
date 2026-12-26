@@ -4,6 +4,8 @@ import Foundation
 struct FolderBookmark {
     /// The folder with music that songs were last imported from.
     static var music: FolderBookmark { FolderBookmark(key: "folderBookmark") }
+    /// The folder that purchases are copied from.
+    static var purchases: FolderBookmark { FolderBookmark(key: "purchasesFolderBookmark") }
 
     // Only a Mac asks for these. Elsewhere every bookmark of a picked folder
     // is security-scoped.
@@ -37,6 +39,11 @@ struct FolderBookmark {
             return false
         }
     }
+
+    /// Whether a folder was picked, even if it can't be found now.
+    var isSaved: Bool { defaults.data(forKey: key) != nil }
+
+    func remove() { defaults.removeObject(forKey: key) }
 
     func load() -> URL? {
         guard let data = defaults.data(forKey: key) else { return nil }

@@ -38,6 +38,7 @@ subclasses are only for the UI test, which Swift Testing can't do.
 | `PlaylistTests.swift` | positions of playlist entries |
 | `LibraryStoreTests.swift` | search, sort, sectioning, opening, edits and that they're saved |
 | `FolderImporterTests.swift` | importing real audio files and playlists, and importing again |
+| `PurchaseStoreTests.swift` | on a Mac: recognizing iTunes Store purchases, copying new ones, and not copying one twice |
 | `MetadataLoaderTests.swift` | SYLT (UTF-8/Latin-1/UTF-16BE), m3u/pls parsing, path resolution, folder walk |
 | `SyncStoreTests.swift` | sync, downloads and evicting, removed devices, what came back; what SyncKit's screens ask of the library; a build without iCloud |
 | `CloudAccessTests.swift` | whether a build is signed for iCloud |
@@ -57,6 +58,7 @@ These keep the production code testable. Don't remove without a replacement.
 - `PlaybackQueue` (`LocalMusic/Services/PlaybackQueue.swift`) — pure value-type state machine. `AudioPlayerManager` delegates to it and applies a returned `Action`.
 - `LibraryStore.open(_:)` takes a closure that makes the vault. Tests give one with secrets in memory, so that they never touch the real library.
 - `SyncStore.init(place:defaults:)` and `FolderBookmark.init(key:userDefaults:)` — tests inject a folder in place of iCloud and a private `UserDefaults` suite. Windows get that suite with `defaultAppStorage`.
+- `PurchaseStore.init(bookmark:defaults:settlingTime:)` — tests give a private `UserDefaults` suite, and don't wait until a file counts as finished.
 - `ArtworkCache.init(data:)` — tests give the image data.
 - `LibraryStore._testSeedTracks` / `_testWaitForApply` / `_testWaitForEdits` — `#if DEBUG` only.
 - `SyncedLyricsView.activeIndex(in:at:)` — static helper so tests don't need a `View`.
@@ -66,5 +68,6 @@ These keep the production code testable. Don't remove without a replacement.
 - iCloud with a real account, and the Keychain of a real device.
 - Two devices with the real app. `SyncStoreTests` does it without the views. SyncKit tests the steps and the cards of its screens.
 - The system's folder picker, which XCUITest can't drive. In debug builds, the app takes folders from the environment instead (`UITest`).
+- A song that was really bought in the iTunes Store, and one from an Apple Music subscription. `PurchaseStoreTests` makes files with the store's tags.
 - Import of tagged MP3/M4A files. The importer's tests use plain WAV files, which have no tags.
 - `LibraryStore.scheduleApply` waits 250 ms before it searches, which makes search tests slow. An injectable interval would help.

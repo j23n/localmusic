@@ -39,7 +39,7 @@ struct SettingsView: View {
         switch app.settingsTab {
         case .sync: 600
         case .about: 410
-        case .library, .all: 370
+        case .library, .all: 520
         }
     }
     #else
@@ -142,6 +142,9 @@ private struct LibrarySettings: View {
     var body: some View {
         songs.disabled(!library.status.isReady)
         transfers.disabled(!library.status.isReady)
+        #if os(macOS)
+        PurchaseSettings(purchases: app.purchases).disabled(!library.status.isReady)
+        #endif
     }
 
     private var songs: some View {
@@ -194,6 +197,36 @@ private struct LibrarySettings: View {
         }
     }
 }
+
+#if os(macOS)
+/// Copies what the person buys in the iTunes Store. Only a Mac has those files.
+private struct PurchaseSettings: View {
+    let purchases: PurchaseStore
+    @State private var isPicking = false
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { purchases.isOn },
+                set: { if $0 { isPicking = true } else { purchases.turnOff() } }
+            )) {
+                Text("Copy iTunes Store purchases")
+                Text(WindowText.purchases(purchases))
+            }
+            .folderPicker(
+                isPresented: $isPicking,
+                message: "Choose the folder where the Music app keeps its files. That's usually Music, in your home folder. LocalMusic only reads it.",
+                button: "Copy Purchases", startsAt: URL.musicDirectory.resolvingSymlinksInPath()
+            ) { purchases.turnOn($0) }
+            if purchases.isFolderMissing {
+                Button("Choose Folder…") { isPicking = true }
+            }
+        } footer: {
+            Text("Songs from an Apple Music subscription are protected and can't be copied.")
+        }
+    }
+}
+#endif
 
 // MARK: - About
 
