@@ -30,7 +30,7 @@ struct SettingsView: View {
     private var height: CGFloat {
         switch app.settingsTab {
         case .sync: 600
-        case .about: 410
+        case .about: 360
         case .library, .all: 470
         }
     }
