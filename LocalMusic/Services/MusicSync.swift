@@ -66,10 +66,13 @@ struct MusicSync: SyncService {
             let artwork = await Set(library.tracks.compactMap(\.artwork))
             wanted.removeAll { !artwork.contains($0) }
         }
-        for (index, blob) in wanted.enumerated() {
+        guard !wanted.isEmpty else { return }
+        // The rest is still on its way from another device. The next sync looks
+        // again.
+        let stored = try await engine.blobsInStore(wanted)
+        for (index, blob) in wanted.filter(stored.contains).enumerated() {
             try Task.checkCancellation()
             do { try await engine.download(blob) } catch let error as ObjectStoreError { throw error } catch {
-                // The device that has it may still be uploading it.
                 Log.sync.debug("Not downloaded: \(error)")
             }
             if index % 20 == 19 { await library.refreshBlobs() }
