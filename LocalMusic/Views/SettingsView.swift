@@ -1,4 +1,3 @@
-import CoreTransferable
 import SwiftUI
 import SyncKitUI
 
@@ -9,19 +8,11 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(SyncStore.self) private var sync
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
-
-    var body: some View {
-        content
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { CrashDiagnosticsService.shared.refreshPendingCrash() }
-            }
-    }
 
     #if os(macOS)
-    private var content: some View {
+    var body: some View {
         @Bindable var app = app
-        return TabView(selection: $app.settingsTab) {
+        TabView(selection: $app.settingsTab) {
             Tab("Sync", systemImage: SyncSummary.pageSymbol, value: AppModel.SettingsPart.sync) { SyncPage() }
             Tab("Library", systemImage: "music.note.list", value: AppModel.SettingsPart.library) {
                 Form { LibrarySettings() }
@@ -44,7 +35,7 @@ struct SettingsView: View {
         }
     }
     #else
-    private var content: some View {
+    var body: some View {
         NavigationStack {
             Group {
                 if part == .sync {
@@ -110,14 +101,12 @@ struct SettingsOpener<Label: View>: View {
 /// Opens the settings. A dot says that something there needs attention.
 struct SettingsButton: View {
     @Environment(SyncStore.self) private var sync
-    @AppStorage("crashReportingEnabled") private var isCrashReportingOn = false
-    private let crashes = CrashDiagnosticsService.shared
 
     var body: some View {
         SettingsOpener(part: .all) {
             Image(systemName: "gear")
                 .overlay(alignment: .topTrailing) {
-                    if sync.questions > 0 || isCrashReportingOn && crashes.hasPendingCrash {
+                    if sync.questions > 0 {
                         Circle()
                             .fill(Color.red)
                             .frame(width: 8, height: 8)
@@ -229,12 +218,9 @@ private struct PurchaseSettings: View {
 
 // MARK: - About
 
-/// The sections about crash reports, logs and the app itself.
+/// The sections about logs and the app itself.
 struct AboutSettings: View {
     static let gitHub = URL(string: "https://github.com/j23n/localmusic")
-
-    @AppStorage("crashReportingEnabled") private var isCrashReportingOn = false
-    @State private var crashes = CrashDiagnosticsService.shared
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -243,21 +229,11 @@ struct AboutSettings: View {
 
     var body: some View {
         Section {
-            Toggle("Crash reporting", isOn: $isCrashReportingOn)
-                .onChange(of: isCrashReportingOn) { _, isOn in crashes.setEnabled(isOn) }
-            if isCrashReportingOn, crashes.hasPendingCrash {
-                LabeledContent {} label: {
-                    Text("LocalMusic crashed")
-                    Text("You can send the report to the developer.")
-                }
-                ShareLink("Share Crash Report…", item: CrashReport(), preview: SharePreview("LocalMusic crash report"))
-                Button("Dismiss Crash Report") { crashes.clearPendingCrash() }
-            }
             PageLink("Logs") { LogsView() }
         } header: {
             Text("Diagnostics")
         } footer: {
-            Text("When crash reporting is on, LocalMusic captures crash details and recent log entries on \(Device.this). Nothing is sent automatically. Logs can include file names from your library.")
+            Text("Logs can include file names from your library.")
         }
 
         Section("About") {
@@ -265,25 +241,6 @@ struct AboutSettings: View {
             LabeledContent("Version", value: version)
             PageLink("Acknowledgments") { AcknowledgmentsView() }
             if let url = Self.gitHub { Link("LocalMusic on GitHub", destination: url) }
-        }
-    }
-}
-
-/// The last crash and what the app logged before it, as a file that's written
-/// when the person shares it.
-private struct CrashReport: Transferable {
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .plainText) { _ in
-            let report = await MainActor.run {
-                let crashes = CrashDiagnosticsService.shared
-                var report = crashes.pendingCrashReport() ?? Data()
-                report.append(Data("\n\nLog\n\n".utf8))
-                report.append(crashes.recentLogTail() ?? Data())
-                return report
-            }
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("localmusic-crash.txt")
-            try report.write(to: file, options: .atomic)
-            return SentTransferredFile(file)
         }
     }
 }

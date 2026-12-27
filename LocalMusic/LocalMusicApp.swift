@@ -16,7 +16,6 @@ struct LocalMusicApp: App {
 
     init() {
         Log.ui.info("App launched")
-        CrashDiagnosticsService.shared.setEnabled(UserDefaults.standard.bool(forKey: "crashReportingEnabled"))
         let stores = AppStores()
         _stores = State(initialValue: stores)
         #if os(macOS)
@@ -113,6 +112,7 @@ final class AppStores {
         if UITest.startsOver { UserDefaults.standard.removeObject(forKey: "hasBegun") }
         #endif
         LibraryFolder.removeOldSettings()
+        LibraryFolder.removeOldCrashReports(in: .applicationSupportDirectory, .standard)
         let places = sync.places, name = Device.name, kind = SyncText.deviceKind
         let isOpen = await library.open {
             let folder = try LibraryFolder.url()

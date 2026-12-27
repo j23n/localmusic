@@ -46,6 +46,23 @@ enum LibraryFolder {
             UserDefaults.standard.removeObject(forKey: key)
         }
     }
+
+    /// Deletes the crash report and the log that earlier versions kept in
+    /// readable files in `support` while crash reporting was on.
+    static func removeOldCrashReports(in support: URL, _ defaults: UserDefaults) {
+        let key = "crashReportingEnabled"
+        // A Mac build without the sandbox shares the folder with other apps, so
+        // this leaves it alone unless crash reporting was on.
+        if defaults.bool(forKey: key) {
+            for name in ["crashes/last-crash.json", "logs/recent.txt"] {
+                let file = support.appendingPathComponent(name)
+                try? FileManager.default.removeItem(at: file)
+                // Only deletes a folder that's empty.
+                rmdir(file.deletingLastPathComponent().path)
+            }
+        }
+        defaults.removeObject(forKey: key)
+    }
 }
 
 /// A readable copy of a song, for the share sheet.
