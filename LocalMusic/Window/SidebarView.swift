@@ -142,14 +142,15 @@ private struct TransferRow: View {
     let status: TransferStatus
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: status.symbol).font(.title3).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+        Label {
             VStack(alignment: .leading, spacing: 1) {
-                Text(status.title).fontWeight(.medium)
+                Text(status.title)
                 Text(status.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
-            Spacer(minLength: 0)
+        } icon: {
+            Image(systemName: status.symbol).foregroundStyle(.secondary).accessibilityHidden(true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
