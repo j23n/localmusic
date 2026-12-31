@@ -1,4 +1,4 @@
-# LocalMusic's TestFlight uploads (j23n/apple-ci, README.md "TestFlight"): pushing a tag such as v1.2.0
+# Slipcase's TestFlight uploads (j23n/apple-ci, README.md "TestFlight"): pushing a tag such as v1.2.0
 # on a commit on main archives the app for each platform it runs on, signs it with the owner's team
 # and uploads it to App Store Connect, with 1.2.0 as its version. A run by hand (Actions ›
 # TestFlight › Run workflow) archives and signs without uploading, unless you ask it to upload.

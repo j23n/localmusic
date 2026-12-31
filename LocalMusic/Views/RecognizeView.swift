@@ -34,7 +34,7 @@ struct RecognizeView: View {
             case .noMatch:
                 message("No Match", "waveform.slash", "Move closer to the music, or try another part of the song.") { listenAgain }
             case .noMicrophone:
-                message("No Microphone", "mic.slash", "Let LocalMusic use the microphone in the system's settings to recognize songs.") {
+                message("No Microphone", "mic.slash", "Let Slipcase use the microphone in the system's settings to recognize songs.") {
                     if let url = SystemSettings.microphone { Link("Open Settings", destination: url) }
                 }
             case .failed:

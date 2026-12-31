@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the Mac app and checks that it opens its library, with the Keychain:
-#   tools/test-launch.sh <LocalMusic.app> <folder for a picture>
+#   tools/test-launch.sh <Slipcase.app> <folder for a picture>
 # It uses this account's own library, so it's for CI.
 set -euo pipefail
 
@@ -9,7 +9,7 @@ mkdir -p "$folder"
 /usr/bin/log stream --level info --predicate 'subsystem == "localmusic"' > "$log" &
 logging=$!
 sleep 2
-"$app/Contents/MacOS/LocalMusic" &
+"$app/Contents/MacOS/Slipcase" &
 running=$!
 trap 'kill "$running" "$logging" 2>/dev/null || true; rm -f "$log"' EXIT
 sleep 10

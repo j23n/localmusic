@@ -54,7 +54,7 @@ struct LogsView: View {
                         Image(systemName: "doc.on.doc")
                     }
 
-                    ShareLink(item: LogFile(), preview: SharePreview("LocalMusic logs"))
+                    ShareLink(item: LogFile(), preview: SharePreview("Slipcase logs"))
                 }
             }
             .alert("Copied", isPresented: $showCopyAlert) {
@@ -187,7 +187,7 @@ private struct LogFile: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .plainText) { _ in
             let text = await MainActor.run { LogStore.shared.asText }
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("localmusic-logs.txt")
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("slipcase-logs.txt")
             try text.write(to: file, atomically: true, encoding: .utf8)
             return SentTransferredFile(file)
         }

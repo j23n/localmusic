@@ -180,7 +180,7 @@ private struct LibrarySettings: View {
             if let summary = library.importSummary {
                 Text(ImportText.summary(summary))
             } else {
-                Text("Imported songs take up space twice, once in the original folder and once in LocalMusic.")
+                Text("Imported songs take up space twice, once in the original folder and once in Slipcase.")
             }
         }
     }
@@ -203,7 +203,7 @@ private struct PurchaseSettings: View {
             }
             .folderPicker(
                 isPresented: $isPicking,
-                message: "Choose the folder where the Music app keeps its files. That's usually Music, in your home folder. LocalMusic only reads it.",
+                message: "Choose the folder where the Music app keeps its files. That's usually Music, in your home folder. Slipcase only reads it.",
                 button: "Copy Purchases", startsAt: URL.musicDirectory.resolvingSymlinksInPath()
             ) { purchases.turnOn($0) }
             if purchases.isFolderMissing {
@@ -237,10 +237,10 @@ struct AboutSettings: View {
         }
 
         Section("About") {
-            Text("LocalMusic keeps your own music on your own devices, end-to-end encrypted. No streaming, no accounts.")
+            Text("Slipcase keeps your own music on your own devices, end-to-end encrypted. No streaming, no accounts.")
             LabeledContent("Version", value: version)
             PageLink("Acknowledgments") { AcknowledgmentsView() }
-            if let url = Self.gitHub { Link("LocalMusic on GitHub", destination: url) }
+            if let url = Self.gitHub { Link("Slipcase on GitHub", destination: url) }
         }
     }
 }

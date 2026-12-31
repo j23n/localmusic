@@ -2,7 +2,7 @@ import Foundation
 import SyncKit
 
 extension SyncPlaceStore {
-    /// The places that LocalMusic can sync through: iCloud, a folder that the
+    /// The places that Slipcase can sync through: iCloud, a folder that the
     /// person picks, or their Nextcloud.
     ///
     /// - Parameters:
@@ -16,9 +16,10 @@ extension SyncPlaceStore {
         // Google Drive and OneDrive appear once their client IDs are here.
         let services = SyncServices(
             googleClientID: nil, microsoftClientID: nil, microsoftRedirect: nil,
-            folder: folder, secrets: secrets, deviceName: "LocalMusic (\(deviceName))"
+            folder: folder, secrets: secrets, deviceName: "Slipcase (\(deviceName))"
         )
-        // Every device looks for a folder with this name, so it never changes.
+        // Every device looks for a folder with this name, so it never changes. It
+        // has the app's old name.
         return SyncPlaceStore(cloud: cloud, folderName: "LocalMusic Sync", reach: reach, services: services, defaults: defaults)
     }
 }

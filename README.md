@@ -1,6 +1,8 @@
-# LocalMusic
+# Slipcase
 
 A music player for your own audio files on iPhone, iPad and Mac. Import a folder, and your songs and playlists stay in step on all your devices, end-to-end encrypted, with no streaming service and no account.
+
+Slipcase was called LocalMusic. This repository, the code and the app's IDs still are.
 
 > **Unfinished.** The library is kept with [SyncKit](https://github.com/j23n/synckit), whose format can still change and hasn't had an outside review. Keep the files you import.
 
@@ -53,7 +55,7 @@ Xcode's own builds use the container's Development environment, and TestFlight a
 
 ## Setup
 
-1. Choose **Get Started**, then **Import Music…**, and pick a folder with audio files. LocalMusic copies the songs into its own encrypted library, so they take up space twice until you delete the originals. The library isn't part of the device's backups, so keep the originals until sync is on.
+1. Choose **Get Started**, then **Import Music…**, and pick a folder with audio files. Slipcase copies the songs into its own encrypted library, so they take up space twice until you delete the originals. The library isn't part of the device's backups, so keep the originals until sync is on.
 2. Choose **Turn On Sync** above your songs or in **Settings › Sync**, and save the recovery code. The library then syncs through your iCloud. **Settings › Sync** has other places too (see below).
 3. On each other device, choose **Join Another Device** on the first screen. Scan or type the code that **Add a Device** shows in **Settings › Sync** of the first one. Both then show a number to compare. For iCloud, sign in to the same account on both.
 
@@ -65,30 +67,30 @@ After you change a file's tags, importing it adds it as another song, because a 
 
 iCloud is the first choice. Before you turn on sync, you can pick another place:
 
-- **A folder,** such as one in iCloud Drive or one that Syncthing keeps in step. LocalMusic makes a folder called `LocalMusic Sync` in it. The app that owns the folder brings it to your other devices.
-- **Nextcloud.** You type your server's address, and sign in on its own page. LocalMusic gets a password of its own, which opens all of your files there, not only its own folder. It's deleted on the server when sync goes elsewhere.
+- **A folder,** such as one in iCloud Drive or one that Syncthing keeps in step. Slipcase makes a folder called `LocalMusic Sync` in it, after the app's old name. The app that owns the folder brings it to your other devices.
+- **Nextcloud.** You type your server's address, and sign in on its own page. Slipcase gets a password of its own, which opens all of your files there, not only its own folder. It's deleted on the server when sync goes elsewhere.
 
 Every place gets only encrypted files. To change the place, turn off sync and turn it on again.
 
 ### Songs from the iTunes Store
 
-On a Mac, turn on **Copy iTunes Store purchases** in **Settings › Library**, and choose the folder where the Music app keeps its files, usually `Music` in your home folder. LocalMusic copies the songs you bought, and then new ones while it's open. Sync brings them to your other devices.
+On a Mac, turn on **Copy iTunes Store purchases** in **Settings › Library**, and choose the folder where the Music app keeps its files, usually `Music` in your home folder. Slipcase copies the songs you bought, and then new ones while it's open. Sync brings them to your other devices.
 
-- The Music app has to download a purchase first. LocalMusic only reads its files.
+- The Music app has to download a purchase first. Slipcase only reads its files.
 - A song counts as bought when the store wrote the buyer's account or the purchase date into it. Songs from an Apple Music subscription are protected, and are left out.
-- Each purchase is copied once. When you delete it in LocalMusic, it stays deleted, and **Import Music** brings it back.
+- Each purchase is copied once. When you delete it in Slipcase, it stays deleted, and **Import Music** brings it back.
 - If you have several Macs, turn this on on one of them. A purchase that two Macs download may not be the same file on both, and would then be in the library twice.
 
 ## What leaves the device
 
 - **Sync**, once you turn it on: your encrypted library, to your iCloud, or to the folder or the Nextcloud server you chose.
-- **Recognize Music**, each time you use it: a fingerprint of what the microphone hears, to Apple's Shazam. The recording can't be made from it again. LocalMusic then downloads the song's cover from Apple, and keeps neither the recording nor the song.
+- **Recognize Music**, each time you use it: a fingerprint of what the microphone hears, to Apple's Shazam. The recording can't be made from it again. Slipcase then downloads the song's cover from Apple, and keeps neither the recording nor the song.
 
 Both need a connection. Everything else works without one.
 
 ## Architecture
 
-One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides the layout: from 780 points, a sidebar, tables and a player bar (`LibraryWindow`), and below that, tabs (`MainTabs`). An iPhone always has tabs. Settings, sync and the first screen are the same everywhere. The screens for sync are SyncKit's own (`SyncKitUI`), as in every j23n app, and [docs/SYNC.md](docs/SYNC.md) says what LocalMusic puts into SyncKit. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
+One SwiftUI app runs on Mac, iPhone and iPad. The width of its window decides the layout: from 780 points, a sidebar, tables and a player bar (`LibraryWindow`), and below that, tabs (`MainTabs`). An iPhone always has tabs. Settings, sync and the first screen are the same everywhere. The screens for sync are SyncKit's own (`SyncKitUI`), as in every j23n app, and [docs/SYNC.md](docs/SYNC.md) says what Slipcase puts into SyncKit. SyncKit holds the library: one entity per song and one per playlist, with audio and artwork as blobs.
 
 ```mermaid
 flowchart LR

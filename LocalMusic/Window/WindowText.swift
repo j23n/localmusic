@@ -18,11 +18,11 @@ enum WindowText {
     #if os(macOS)
     /// What Settings › Library says about copying purchases.
     static func purchases(_ purchases: PurchaseStore) -> String {
-        guard purchases.isOn else { return "Songs you buy there appear in LocalMusic by themselves." }
+        guard purchases.isOn else { return "Songs you buy there appear in Slipcase by themselves." }
         if purchases.isFolderMissing { return "The folder can't be opened. Connect its disk, or choose the folder again." }
         guard let folder = purchases.folder?.lastPathComponent else { return "Looking for purchases…" }
-        if !purchases.copied.isEmpty { return "\(count(purchases.copied.count, "song")) copied from “\(folder)”. New ones follow while LocalMusic is open." }
-        return purchases.hasLooked ? "No purchases in “\(folder)” yet. New ones are copied while LocalMusic is open." : "Looking for purchases in “\(folder)”…"
+        if !purchases.copied.isEmpty { return "\(count(purchases.copied.count, "song")) copied from “\(folder)”. New ones follow while Slipcase is open." }
+        return purchases.hasLooked ? "No purchases in “\(folder)” yet. New ones are copied while Slipcase is open." : "Looking for purchases in “\(folder)”…"
     }
     #endif
 
@@ -34,7 +34,7 @@ enum WindowText {
     static func deleteMessage(_ tracks: [Track], isSynced: Bool) -> String {
         let them = tracks.count == 1 ? "It's" : "They're"
         let place = isSynced ? "all your devices" : Device.this
-        return "\(them) removed from \(place) and from every playlist. Files outside LocalMusic aren't touched."
+        return "\(them) removed from \(place) and from every playlist. Files outside Slipcase aren't touched."
     }
 }
 

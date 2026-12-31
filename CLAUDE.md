@@ -2,9 +2,11 @@
 @.apple-ci/claude/apps.md
 @.apple-ci/claude/synckit.md
 
-# LocalMusic
+# Slipcase
 
 Music player for iPhone, iPad and Mac, for the user's own audio files. SwiftUI. The library, audio included, lives in [SyncKit](https://github.com/j23n/synckit), encrypted, and syncs between devices through iCloud, a folder or Nextcloud. Dependencies: SyncKit with its screens (`SyncKitUI`), and automerge-swift, which it brings.
+
+The app was called LocalMusic. Everything a person reads says Slipcase, and the App Store lists it as Slipcase Music. The repository, the Xcode project, its targets and the code keep the old name, and so does whatever a library on a device or in the store is found by: the IDs, the iCloud container, the Keychain's service, `LocalMusic/` in a Mac's Application Support, and the folder `LocalMusic Sync`. Never rename those.
 
 ## Build
 
@@ -17,7 +19,7 @@ make test-ui     # the UI test on iPhone and iPad, and the screens on an iPad
 
 Requires Xcode 26+, targets iOS 26+ and macOS 26+ (SyncKit needs it), Swift 6 with `SWIFT_STRICT_CONCURRENCY: complete`. Unit tests live in `LocalMusicTests/` and run on iOS and macOS. `LocalMusicUITests/` is only for iOS and has a scheme of its own.
 
-Where LocalMusic differs from the shared rules above:
+Where Slipcase differs from the shared rules above:
 
 - There's no Swift package, so nothing builds on Linux. `make test` only checks that no team is in git
 - Import isn't only done by hand: a Mac also copies iTunes Store purchases, once the person has turned that on
@@ -77,7 +79,7 @@ Sync:
 
 - `Services/SyncStore.swift` — `@Observable @MainActor`; makes SyncKit's `SyncModel`, which runs sync and holds what the screens show; which songs stay here
 - `Services/MusicSync.swift` — what `SyncKitUI` asks of the library (`SyncService`): what's here, names, what changed, uploads and downloads
-- `Services/SyncPlaces.swift` — SyncKit's `SyncPlaceStore` as LocalMusic sets it up: iCloud, a folder, Nextcloud
+- `Services/SyncPlaces.swift` — SyncKit's `SyncPlaceStore` as Slipcase sets it up: iCloud, a folder, Nextcloud
 - `Services/CloudAccess.swift` — the store in iCloud, or `nil` in a build that isn't signed for it; the keys
 - [docs/SYNC.md](docs/SYNC.md) — the entities, how conflicts are settled, and what the app asks
 

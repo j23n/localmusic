@@ -69,8 +69,8 @@ struct LibraryExporterTests {
         let exporter = LibraryExporter(engine: vault.engine)
         let first = try await exporter.run([track], playlists: [], into: folder.url)
         let second = try await exporter.run([track], playlists: [], into: folder.url)
-        #expect(first.folder.lastPathComponent == "LocalMusic Export")
-        #expect(second.folder.lastPathComponent == "LocalMusic Export 2")
+        #expect(first.folder.lastPathComponent == "Slipcase Export")
+        #expect(second.folder.lastPathComponent == "Slipcase Export 2")
     }
 
     @Test func run_goesOnWithoutSongsThatArentHere() async throws {

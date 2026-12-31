@@ -1,4 +1,4 @@
-# LocalMusic: every command a contributor, an agent and CI run (j23n/apple-ci, README.md).
+# Slipcase: every command a contributor, an agent and CI run (j23n/apple-ci, README.md).
 # The settings, the shared rules (.apple-ci/apple.mk, a copy of apple-ci's make/apple.mk), then
 # test, ci-linux and ci-macos, and the app's own: test-ui and test-launch.
 
@@ -65,7 +65,7 @@ test-screens-ipad:
 # Tests don't open the real library. This does, with the Keychain, so it only runs in CI.
 test-launch: build-mac
 	@[ -n "$$CI" ] || { echo "test-launch opens this Mac's own library, so it only runs in CI"; exit 1; }
-	tools/test-launch.sh '$(DERIVED_DATA)/Build/Products/$(CONFIG)/LocalMusic.app' '$(PICTURES)/mac'
+	tools/test-launch.sh '$(DERIVED_DATA)/Build/Products/$(CONFIG)/Slipcase.app' '$(PICTURES)/mac'
 
 ci-linux: test
 

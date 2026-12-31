@@ -1,6 +1,6 @@
 # Tests
 
-Tests for LocalMusic. `LocalMusicTests` holds the unit and integration tests, `LocalMusicUITests` one test that uses the real app: it goes through the first launch, imports a folder, plays a song, turns on sync and opens the app again. Each has a scheme:
+Tests for Slipcase. `LocalMusicTests` holds the unit and integration tests, `LocalMusicUITests` one test that uses the real app: it goes through the first launch, imports a folder, plays a song, turns on sync and opens the app again. Each has a scheme:
 
 ```sh
 make test-app   # LocalMusic: the unit tests, on an iPhone simulator and on the Mac
