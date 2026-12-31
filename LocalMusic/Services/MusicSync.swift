@@ -90,7 +90,7 @@ struct MusicSync: SyncService {
 }
 
 extension SyncAppInfo {
-    static let localMusic = SyncAppInfo(name: "LocalMusic", tagline: "Your own music, on your own devices", content: "music", isPlural: false)
+    static let localMusic = SyncAppInfo(name: "Slipcase", tagline: "Your own music, on your own devices", content: "music", isPlural: false)
 }
 
 extension SyncText {

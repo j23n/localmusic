@@ -27,7 +27,7 @@ struct EmptyLibraryView: View {
         ContentUnavailableView {
             Label("No Music Yet", systemImage: "music.note")
         } description: {
-            Text("Import copies songs and playlists into LocalMusic. Your files stay where they are.")
+            Text("Import copies songs and playlists into Slipcase. Your files stay where they are.")
         } actions: {
             Button("Import Music…") { app.isPickingImport = true }
                 .buttonStyle(.borderedProminent)

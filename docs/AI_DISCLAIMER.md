@@ -64,7 +64,7 @@
 <div class="aidc">
   <div class="aidc-head">
     <span class="aidc-head-title">&#x1F916; AI Disclaimer</span>
-    <span class="aidc-head-project">LocalMusic</span>
+    <span class="aidc-head-project">Slipcase</span>
   </div>
   <div class="aidc-section">
     <p class="aidc-intro">This project uses AI-assisted development tools. See the <a href="https://j23n.com/public/posts/2026/my-ai-policy">AI usage policy</a> for details.</p>

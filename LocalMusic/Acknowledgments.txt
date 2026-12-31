@@ -1,4 +1,4 @@
-LocalMusic uses these libraries.
+Slipcase uses these libraries.
 
 
 SQLCipher Community Edition

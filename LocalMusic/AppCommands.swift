@@ -42,7 +42,7 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(replacing: .help) {
-            Button("LocalMusic on GitHub") {
+            Button("Slipcase on GitHub") {
                 if let url = AboutSettings.gitHub { openURL(url) }
             }
         }

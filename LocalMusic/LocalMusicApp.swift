@@ -27,7 +27,7 @@ struct LocalMusicApp: App {
 
     var body: some Scene {
         #if os(macOS)
-        Window("LocalMusic", id: "main") {
+        Window("Slipcase", id: "main") {
             window(app)
                 .frame(minWidth: 380, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
                 // The folder's disk may be back, or the library complete.

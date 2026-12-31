@@ -191,7 +191,7 @@ struct SyncStoreTests {
         #expect(!FileManager.default.fileExists(atPath: folder.url.appendingPathComponent("shared").path))
         // What the app says about errors names that place.
         phone.library.show(ObjectStoreError.unavailable(SyncPlaceStore.folderGone))
-        #expect(phone.library.errorMessage == "LocalMusic can’t open its folder.")
+        #expect(phone.library.errorMessage == "Slipcase can’t open its folder.")
     }
 
     // MARK: - Helpers

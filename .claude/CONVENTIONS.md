@@ -2,9 +2,9 @@
 
 Canonical location: [localapps/.claude/CONVENTIONS.md](https://github.com/j23n/localapps/blob/main/.claude/CONVENTIONS.md).
 
-## Where LocalMusic differs
+## Where Slipcase differs
 
-LocalMusic keeps its library in [SyncKit](https://github.com/j23n/synckit), not in a folder of files. So these parts don't hold here:
+Slipcase keeps its library in [SyncKit](https://github.com/j23n/synckit), not in a folder of files. So these parts don't hold here:
 
 - The introduction's "no library import" and "the file system is the source of truth"
 - §3: the deployment target is iOS 26, and Xcode is 26

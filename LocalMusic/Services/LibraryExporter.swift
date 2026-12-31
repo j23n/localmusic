@@ -74,7 +74,7 @@ struct LibraryExporter: Sendable {
     private static func makeFolder(in parent: URL) throws -> URL {
         var number = 1
         while true {
-            let folder = parent.appendingPathComponent("LocalMusic Export" + (number == 1 ? "" : " \(number)"), isDirectory: true)
+            let folder = parent.appendingPathComponent("Slipcase Export" + (number == 1 ? "" : " \(number)"), isDirectory: true)
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
                 return folder

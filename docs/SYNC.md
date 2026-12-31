@@ -1,4 +1,4 @@
-# What LocalMusic puts into SyncKit
+# What Slipcase puts into SyncKit
 
 The library is [SyncKit](https://github.com/j23n/synckit)'s: Automerge documents and encrypted files. `MusicVault.swift` is the only file that reads and edits them. The app's ID there, `com.j23n.localmusic.app`, never changes.
 
@@ -15,7 +15,7 @@ The library is [SyncKit](https://github.com/j23n/synckit)'s: Automerge documents
 
 ## Places
 
-The library syncs through iCloud, a folder that the person picks, or their Nextcloud (`SyncPlaces.swift`). What goes there is the same everywhere, and encrypted. In a folder and at Nextcloud it's in a folder called `LocalMusic Sync`, a name that never changes.
+The library syncs through iCloud, a folder that the person picks, or their Nextcloud (`SyncPlaces.swift`). What goes there is the same everywhere, and encrypted. In a folder and at Nextcloud it's in a folder called `LocalMusic Sync`, after the app's old name. It never changes, because every device looks for it.
 
 ## Conflicts
 

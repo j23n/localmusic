@@ -55,7 +55,7 @@ private struct ImportPicker: ViewModifier {
     private func picker(_ content: Content) -> some View {
         content.folderPicker(
             isPresented: $isPresented,
-            message: "LocalMusic keeps its own encrypted copy of the songs in the folder. The originals stay, so the songs take up space twice.",
+            message: "Slipcase keeps its own encrypted copy of the songs in the folder. The originals stay, so the songs take up space twice.",
             button: "Import"
         ) { library.importSongs(from: $0) }
     }
