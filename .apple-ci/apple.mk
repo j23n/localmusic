@@ -63,7 +63,7 @@ APPLE_CI_RAW ?= https://raw.githubusercontent.com/j23n/apple-ci/main
 # project keep it. `make signing TEAM=ABCDE12345` writes it. `make signing-default` does when it's
 # missing and J23N_TEAM is set in the environment; project.yml's preGenCommand runs that, so a plain
 # `xcodegen` is enough. Neither writes it in an agent's session (CLAUDECODE is set): the file is the
-# owner's.
+# owner's. `make project` runs signing-default itself only for a project.yml that doesn't.
 SIGNING_XCCONFIG ?= Signing.xcconfig
 SIGNING_OLD ?=
 TEAM ?= $(J23N_TEAM)
@@ -76,7 +76,7 @@ project: $(XCODEPROJ)/project.pbxproj
 
 $(XCODEPROJ)/project.pbxproj: $(PROJECT_SPEC) $(PROJECT_INPUTS) | $(PROJECT_PREREQUISITES)
 	@command -v $(XCODEGEN) >/dev/null 2>&1 || { echo "XcodeGen is missing: make tools (brew install xcodegen)"; exit 1; }
-	@$(MAKE) --no-print-directory signing-default
+	@grep -q '^ *preGenCommand:.*signing-default' $(PROJECT_SPEC) || $(MAKE) --no-print-directory signing-default
 	USER="$${USER:-$$(id -un)}" $(XCODEGEN) generate --spec $(PROJECT_SPEC) --quiet
 	@touch $@
 
